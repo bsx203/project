@@ -1,0 +1,41 @@
+[init] weights from outputs/final_frozen2/pinn_final.pt
+[init] state from outputs/final_frozen2/step1_fields.npz: h[0.627,4.081] angle[90.0,90.0]deg mu=0.03469379912688504
+[init] freeze-angle: kappa=0, angle=90deg, tangential feedback OFF
+H0 in [0.627, 4.081] (11 of 241 nodes have H<0.75, outside the flow-factor fit; 11 sit under the fluid floor H=0.75). p_asp(H=0) = 10.582 MPa, p_asp(H=-2.0) = 76.560 MPa, psc peak 5.120 MPa, nodes pinned at the contact-table floor: 0. GW keeps nominal H (table down to -2, interference OK); Reynolds/Patir–Cheng use clip(H, 0.75, 12) so φ_x/φ_fp stay positive (zeros ≈ 0.39 / 0.66). Nodes under the fluid floor are contact-dominated — average-flow φ is a flat model assumption there, not extrapolated physical Patir–Cheng.
+L_h = 230.0 mm; viscosity follows the bulk temperature.
+device: cuda (NVIDIA GeForce RTX 4090)
+film step β starts at 6e-05, search ceiling 6e-05 (linear-stability limit 2/|λ|max ≈ 0.0061), applied ||ΔH||_∞ ≤ 0.5; the load and ||ΔH||_∞ checks use the undamped step.
+outer 1/8 pass 1/2 step 1/1000 loss=6.386e-01 L_pde=4.923e+00 L_per=2.969e-39 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.873e-03 eps=1.000e-01 lr=1.000e-03 psi_max=1.100e+00 psi_std_x=4.508e-07 res_scaled=1.176e-02 grad_norm=5.504e+03 theta_min=0.7266 cav=0.0%
+outer 1/8 pass 1/2 residual blew up to 1.129e+00 at step 2; restore best res=1.176e-02 and stop this pass
+[00] inner res=1.176e-02 > 1.000e-03 psi_max=1.100e+00 psi_std_x=4.473e-07 theta_min=0.7266 cav=0.0%; keep training on the same film and angle
+outer 1/8 pass 2/2 step 1/1000 loss=6.386e-01 L_pde=4.923e+00 L_per=2.969e-39 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.873e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.508e-07 res_scaled=1.176e-02 grad_norm=5.504e+03 theta_min=0.7266 cav=0.0%
+outer 1/8 pass 2/2 step 250/1000 loss=5.066e-01 L_pde=2.224e+00 L_per=2.729e-39 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.859e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.391e-07 res_scaled=5.695e-03 grad_norm=3.511e+03 theta_min=0.7273 cav=0.0%
+outer 1/8 pass 2/2 step 500/1000 loss=6.514e-01 L_pde=5.267e+00 L_per=1.125e-33 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.866e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.275e-07 res_scaled=1.220e-02 grad_norm=5.459e+03 theta_min=0.7268 cav=0.0%
+outer 1/8 pass 2/2 step 750/1000 loss=5.538e-01 L_pde=3.029e+00 L_per=3.580e-34 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.852e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.211e-07 res_scaled=8.587e-03 grad_norm=5.028e+03 theta_min=0.7267 cav=0.0%
+outer 1/8 pass 2/2 step 1000/1000 loss=6.544e-01 L_pde=5.349e+00 L_per=2.046e-34 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.862e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.064e-07 res_scaled=1.232e-02 grad_norm=5.571e+03 theta_min=0.7263 cav=0.0%
+[00] inner res=1.232e-02 > 1.000e-03 psi_max=1.100e+00 psi_std_x=4.032e-07 theta_min=0.7263 cav=0.0%; keep training on the same film and angle
+[00] end-of-outer restore best res=1.176e-02
+[00] note cav=1.952e-01 > 1.000e-03; res ok so film/angle still allowed
+[00] heat  T=59.31 C  mu 0.0347 -> 0.0349  (target 0.0351, |Δμ|=4.18e-04, dT=0.50 C)
+outer 2/8 pass 1/2 step 1/1000 loss=6.386e-01 L_pde=4.923e+00 L_per=2.969e-39 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.873e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.508e-07 res_scaled=1.169e-02 grad_norm=5.504e+03 theta_min=0.7266 cav=0.0%
+outer 2/8 pass 1/2 step 250/1000 loss=6.084e-01 L_pde=4.177e+00 L_per=1.948e-39 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.874e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.356e-07 res_scaled=9.839e-03 grad_norm=5.047e+03 theta_min=0.7274 cav=0.0%
+outer 2/8 pass 1/2 step 500/1000 loss=6.344e-01 L_pde=4.817e+00 L_per=2.334e-39 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.860e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.333e-07 res_scaled=1.061e-02 grad_norm=5.303e+03 theta_min=0.7271 cav=0.0%
+outer 2/8 pass 1/2 step 750/1000 loss=6.298e-01 L_pde=4.698e+00 L_per=5.115e-35 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.867e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.213e-07 res_scaled=1.038e-02 grad_norm=5.373e+03 theta_min=0.7267 cav=0.0%
+outer 2/8 pass 1/2 step 1000/1000 loss=6.353e-01 L_pde=4.840e+00 L_per=1.279e-33 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.852e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.136e-07 res_scaled=1.052e-02 grad_norm=5.394e+03 theta_min=0.7266 cav=0.0%
+[01] inner res=1.052e-02 > 1.000e-03 psi_max=1.100e+00 psi_std_x=4.103e-07 theta_min=0.7266 cav=0.0%; keep training on the same film and angle
+outer 2/8 pass 2/2 step 1/1000 loss=5.966e-01 L_pde=3.910e+00 L_per=2.046e-34 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.852e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.133e-07 res_scaled=1.007e-02 grad_norm=5.373e+03 theta_min=0.7266 cav=0.0%
+outer 2/8 pass 2/2 step 250/1000 loss=4.885e-01 L_pde=1.959e+00 L_per=4.092e-34 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.861e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.266e-07 res_scaled=3.289e-03 grad_norm=1.697e+03 theta_min=0.7274 cav=0.0%
+outer 2/8 pass 2/2 step 500/1000 loss=8.296e-01 L_pde=1.177e+01 L_per=4.092e-34 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.830e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.137e-07 res_scaled=1.866e-02 grad_norm=5.138e+03 theta_min=0.7262 cav=0.0%
+outer 2/8 pass 2/2 step 750/1000 loss=6.079e-01 L_pde=4.168e+00 L_per=2.676e-39 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.852e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.122e-07 res_scaled=1.076e-02 grad_norm=5.438e+03 theta_min=0.7262 cav=0.0%
+outer 2/8 pass 2/2 step 1000/1000 loss=6.110e-01 L_pde=4.242e+00 L_per=1.534e-34 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.838e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.130e-07 res_scaled=1.071e-02 grad_norm=5.512e+03 theta_min=0.7261 cav=0.0%
+[01] inner res=1.071e-02 > 1.000e-03 psi_max=1.100e+00 psi_std_x=4.097e-07 theta_min=0.7261 cav=0.0%; keep training on the same film and angle
+[01] end-of-outer restore best res=1.052e-02
+[01] note cav=1.952e-01 > 1.000e-03; res ok so film/angle still allowed
+[01] pressure ‖ΔΨ‖_∞=1.353e-03 > 0.001; keep outer loop (T=59.34 C)
+outer 3/8 pass 1/2 step 1/1000 loss=5.966e-01 L_pde=3.910e+00 L_per=2.046e-34 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.852e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.133e-07 res_scaled=1.007e-02 grad_norm=5.373e+03 theta_min=0.7266 cav=0.0%
+outer 3/8 pass 1/2 step 250/1000 loss=4.885e-01 L_pde=1.959e+00 L_per=4.092e-34 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.861e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.266e-07 res_scaled=3.289e-03 grad_norm=1.697e+03 theta_min=0.7274 cav=0.0%
+outer 3/8 pass 1/2 step 500/1000 loss=8.296e-01 L_pde=1.177e+01 L_per=4.092e-34 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.830e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.137e-07 res_scaled=1.866e-02 grad_norm=5.138e+03 theta_min=0.7262 cav=0.0%
+outer 3/8 pass 1/2 step 750/1000 loss=6.079e-01 L_pde=4.168e+00 L_per=2.676e-39 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.852e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.122e-07 res_scaled=1.076e-02 grad_norm=5.438e+03 theta_min=0.7262 cav=0.0%
+outer 3/8 pass 1/2 step 1000/1000 loss=6.110e-01 L_pde=4.242e+00 L_per=1.534e-34 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.838e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.130e-07 res_scaled=1.071e-02 grad_norm=5.512e+03 theta_min=0.7261 cav=0.0%
+[02] inner res=1.071e-02 > 1.000e-03 psi_max=1.100e+00 psi_std_x=4.097e-07 theta_min=0.7261 cav=0.0%; keep training on the same film and angle
+outer 3/8 pass 2/2 step 1/1000 loss=5.777e-01 L_pde=3.503e+00 L_per=7.672e-34 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.838e-03 eps=1.000e-03 lr=1.000e-04 psi_max=1.100e+00 psi_std_x=4.126e-07 res_scaled=9.783e-03 grad_norm=5.392e+03 theta_min=0.7261 cav=0.0%

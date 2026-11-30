@@ -1,0 +1,65 @@
+[init] weights from outputs/full_dynamic2/pinn_final.pt
+[init] state from outputs/full_dynamic2/step1_fields.npz: h[0.593,3.991] angle[82.5,109.5]deg mu=0.03344100847301987
+H0 in [0.593, 3.991] (11 of 241 nodes have H<0.75, outside the flow-factor fit; 11 sit under the fluid floor H=0.75). p_asp(H=0) = 10.582 MPa, p_asp(H=-2.0) = 76.560 MPa, psc peak 5.120 MPa, nodes pinned at the contact-table floor: 0. GW keeps nominal H (table down to -2, interference OK); Reynolds/Patir–Cheng use clip(H, 0.75, 12) so φ_x/φ_fp stay positive (zeros ≈ 0.39 / 0.66). Nodes under the fluid floor are contact-dominated — average-flow φ is a flat model assumption there, not extrapolated physical Patir–Cheng.
+L_h = 230.0 mm; viscosity follows the bulk temperature.
+device: cuda (NVIDIA GeForce RTX 4090)
+film step β starts at 0.003, search ceiling 0.002 (linear-stability limit 2/|λ|max ≈ 0.0061), applied ||ΔH||_∞ ≤ 0.05; the load and ||ΔH||_∞ checks use the undamped step.
+[base] JFO anchor init: cav=85.1% Y=[0.108,0.958] C=+1.557; base set, head reset
+outer 1/2 pass 1/1 step 1/500 loss=2.642e+02 L_pde=4.980e+08 L_per=0.000e+00 L_bc=1.360e-03 L_theta=3.125e-11 L_cav=3.454e-07 eps=1.000e-01 lr=1.000e-03 psi_max=1.065e+00 psi_std_x=0.000e+00 res_scaled=1.691e+02 grad_norm=1.511e+02 theta_min=-0.0000 cav=84.2%
+outer 1/2 pass 1/1 step 50/500 loss=8.956e+01 L_pde=1.939e+07 L_per=1.879e-35 L_bc=1.360e-03 L_theta=2.944e-12 L_cav=2.946e-07 eps=9.028e-02 lr=9.116e-04 psi_max=1.065e+00 psi_std_x=7.098e-05 res_scaled=2.046e+01 grad_norm=2.661e+03 theta_min=-0.0000 cav=85.1%
+outer 1/2 pass 1/1 step 100/500 loss=6.765e+01 L_pde=8.353e+06 L_per=1.160e-34 L_bc=1.360e-03 L_theta=1.514e-13 L_cav=1.611e-07 eps=8.036e-02 lr=8.214e-04 psi_max=1.065e+00 psi_std_x=6.242e-05 res_scaled=1.665e+01 grad_norm=2.139e+03 theta_min=-0.0000 cav=85.5%
+outer 1/2 pass 1/1 step 150/500 loss=6.867e+01 L_pde=8.738e+06 L_per=6.747e-36 L_bc=1.360e-03 L_theta=3.518e-15 L_cav=8.374e-08 eps=7.044e-02 lr=7.313e-04 psi_max=1.065e+00 psi_std_x=6.541e-05 res_scaled=1.831e+01 grad_norm=2.926e+03 theta_min=-0.0000 cav=85.5%
+outer 1/2 pass 1/1 step 200/500 loss=6.627e+01 L_pde=7.854e+06 L_per=6.107e-35 L_bc=1.360e-03 L_theta=2.520e-17 L_cav=3.968e-08 eps=6.052e-02 lr=6.411e-04 psi_max=1.065e+00 psi_std_x=8.113e-05 res_scaled=1.951e+01 grad_norm=6.023e+02 theta_min=-0.0000 cav=85.5%
+outer 1/2 pass 1/1 step 250/500 loss=6.277e+01 L_pde=6.672e+06 L_per=1.288e-35 L_bc=1.360e-03 L_theta=2.817e-20 L_cav=1.673e-08 eps=5.060e-02 lr=5.509e-04 psi_max=1.065e+00 psi_std_x=7.828e-05 res_scaled=1.817e+01 grad_norm=6.598e+02 theta_min=-0.0000 cav=85.5%
+outer 1/2 pass 1/1 step 300/500 loss=5.536e+01 L_pde=4.579e+06 L_per=7.200e-35 L_bc=1.360e-03 L_theta=1.284e-24 L_cav=6.202e-09 eps=4.068e-02 lr=4.607e-04 psi_max=1.065e+00 psi_std_x=9.307e-05 res_scaled=1.228e+01 grad_norm=2.883e+03 theta_min=0.0000 cav=85.5%
+outer 1/2 pass 1/1 step 350/500 loss=3.628e+01 L_pde=1.288e+06 L_per=7.658e-35 L_bc=1.360e-03 L_theta=1.109e-31 L_cav=1.565e-09 eps=3.076e-02 lr=3.705e-04 psi_max=1.065e+00 psi_std_x=9.087e-05 res_scaled=6.298e+00 grad_norm=2.302e+03 theta_min=0.0000 cav=85.5%
+outer 1/2 pass 1/1 step 400/500 loss=2.950e+01 L_pde=6.919e+05 L_per=3.001e-35 L_bc=1.360e-03 L_theta=0.000e+00 L_cav=2.789e-10 eps=2.084e-02 lr=2.804e-04 psi_max=1.065e+00 psi_std_x=8.990e-05 res_scaled=5.277e+00 grad_norm=5.073e+03 theta_min=0.0000 cav=85.5%
+outer 1/2 pass 1/1 step 450/500 loss=3.045e+01 L_pde=7.616e+05 L_per=4.250e-35 L_bc=1.360e-03 L_theta=0.000e+00 L_cav=1.445e-11 eps=1.092e-02 lr=1.902e-04 psi_max=1.065e+00 psi_std_x=8.788e-05 res_scaled=8.676e+00 grad_norm=4.431e+03 theta_min=0.0000 cav=85.5%
+outer 1/2 pass 1/1 step 500/500 loss=3.488e+01 L_pde=1.145e+06 L_per=9.823e-35 L_bc=1.360e-03 L_theta=0.000e+00 L_cav=1.839e-18 eps=1.000e-03 lr=1.000e-04 psi_max=1.065e+00 psi_std_x=8.259e-05 res_scaled=1.233e+01 grad_norm=3.228e+04 theta_min=0.0000 cav=85.5%
+[00] inner res=1.233e+01 > 1.000e-03 psi_max=1.065e+00 psi_std_x=8.194e-05 theta_min=0.0000 cav=85.5%; keep training on the same film and angle
+[00] q_spread=2.890e+01 (tol 0.05)
+[00] film (gate decoupled) load 3.428e-01 -> 1.026e-02 |ΔH|=1.600e+02 applied=5.000e-02 β=1.500e-03 res=1.233e+01 H[0.55, 3.96] trust
+outer 2/2 pass 1/1 step 1/500 loss=3.675e+01 L_pde=1.339e+06 L_per=2.423e-35 L_bc=1.360e-03 L_theta=0.000e+00 L_cav=1.002e-18 eps=1.000e-03 lr=1.000e-04 psi_max=1.065e+00 psi_std_x=8.241e-05 res_scaled=1.344e+01 grad_norm=2.199e+04 theta_min=0.0000 cav=85.5%
+outer 2/2 pass 1/1 step 50/500 loss=1.971e+01 L_pde=2.063e+05 L_per=1.331e-34 L_bc=1.360e-03 L_theta=0.000e+00 L_cav=2.151e-26 eps=1.000e-03 lr=1.000e-04 psi_max=1.065e+00 psi_std_x=8.681e-05 res_scaled=2.557e+00 grad_norm=3.049e+03 theta_min=0.0000 cav=85.5%
+outer 2/2 pass 1/1 step 100/500 loss=1.848e+01 L_pde=1.700e+05 L_per=3.767e-34 L_bc=1.360e-03 L_theta=0.000e+00 L_cav=5.964e-21 eps=1.000e-03 lr=1.000e-04 psi_max=1.065e+00 psi_std_x=9.190e-05 res_scaled=2.471e+00 grad_norm=2.754e+03 theta_min=0.0000 cav=85.5%
+outer 2/2 pass 1/1 step 150/500 loss=1.795e+01 L_pde=1.558e+05 L_per=6.486e-35 L_bc=1.360e-03 L_theta=0.000e+00 L_cav=8.657e-22 eps=1.000e-03 lr=1.000e-04 psi_max=1.065e+00 psi_std_x=9.787e-05 res_scaled=2.432e+00 grad_norm=2.110e+03 theta_min=0.0000 cav=85.5%
+outer 2/2 pass 1/1 step 200/500 loss=1.743e+01 L_pde=1.427e+05 L_per=1.288e-34 L_bc=1.360e-03 L_theta=0.000e+00 L_cav=1.198e-21 eps=1.000e-03 lr=1.000e-04 psi_max=1.065e+00 psi_std_x=1.030e-04 res_scaled=2.460e+00 grad_norm=1.408e+03 theta_min=0.0000 cav=85.5%
+outer 2/2 pass 1/1 step 250/500 loss=1.721e+01 L_pde=1.374e+05 L_per=3.972e-35 L_bc=1.360e-03 L_theta=0.000e+00 L_cav=3.937e-22 eps=1.000e-03 lr=1.000e-04 psi_max=1.065e+00 psi_std_x=1.075e-04 res_scaled=2.460e+00 grad_norm=2.105e+03 theta_min=0.0000 cav=85.5%
+outer 2/2 pass 1/1 step 300/500 loss=1.690e+01 L_pde=1.301e+05 L_per=2.882e-35 L_bc=1.360e-03 L_theta=0.000e+00 L_cav=1.011e-21 eps=1.000e-03 lr=1.000e-04 psi_max=1.065e+00 psi_std_x=1.115e-04 res_scaled=2.473e+00 grad_norm=1.866e+03 theta_min=0.0000 cav=85.5%
+outer 2/2 pass 1/1 step 350/500 loss=1.671e+01 L_pde=1.257e+05 L_per=1.128e-34 L_bc=1.360e-03 L_theta=0.000e+00 L_cav=2.764e-22 eps=1.000e-03 lr=1.000e-04 psi_max=1.065e+00 psi_std_x=1.157e-04 res_scaled=2.457e+00 grad_norm=2.319e+03 theta_min=0.0000 cav=85.5%
+outer 2/2 pass 1/1 step 400/500 loss=1.638e+01 L_pde=1.184e+05 L_per=9.738e-35 L_bc=1.360e-03 L_theta=0.000e+00 L_cav=4.770e-22 eps=1.000e-03 lr=1.000e-04 psi_max=1.065e+00 psi_std_x=1.193e-04 res_scaled=2.472e+00 grad_norm=1.672e+03 theta_min=0.0000 cav=85.5%
+outer 2/2 pass 1/1 step 450/500 loss=1.626e+01 L_pde=1.157e+05 L_per=5.057e-35 L_bc=1.360e-03 L_theta=0.000e+00 L_cav=2.519e-22 eps=1.000e-03 lr=1.000e-04 psi_max=1.065e+00 psi_std_x=1.221e-04 res_scaled=2.469e+00 grad_norm=2.478e+03 theta_min=0.0000 cav=85.5%
+outer 2/2 pass 1/1 step 500/500 loss=1.596e+01 L_pde=1.094e+05 L_per=1.765e-34 L_bc=1.360e-03 L_theta=0.000e+00 L_cav=6.778e-22 eps=1.000e-03 lr=1.000e-04 psi_max=1.065e+00 psi_std_x=1.249e-04 res_scaled=2.477e+00 grad_norm=1.675e+03 theta_min=0.0000 cav=85.5%
+[01] inner res=2.477e+00 > 1.000e-03 psi_max=1.065e+00 psi_std_x=1.239e-04 theta_min=0.0000 cav=85.5%; keep training on the same film and angle
+[01] q_spread=2.616e+01 (tol 0.05)
+[01] film (gate decoupled) load 2.797e-01 -> 1.408e-02 |ΔH|=1.283e+02 applied=5.000e-02 β=1.500e-03 res=2.477e+00 H[0.51, 3.93] trust
+outer iteration reached outer_max before the stopping tests were all met
+[final] flow/torque/heat computed at the stopped state: Q=9247.937 mm^3/s M=1.367e+05 N·m T=64.04 C mu_solved=0.0334 | thermal NOT converged (mu_target=0.0313)
+figure CJK font: Noto Sans CJK JP (/data/JSMCX04/BSX-PINN/16/fonts/NotoSansCJK-Regular.ttc)
+未写出（对应的量还没有算到）：温度与粘度
+图已写入 outputs/textured_smoke2/figures
+CSV 已写入 outputs/textured_smoke2/csv
+  01_axial_gap_pressure.png
+  14_load_split.png
+  02_psi_theta.png
+  03_texture.png
+  04_traction.png
+  10_film_pressure_from_psi.png
+  11_asperity_pressure_gw.png
+  12_flow_factors_unrotated.png
+  13_flow_factors_rotated.png
+  05_axial_flow.png
+  06_outer_history.png
+  09_inner_convergence.png
+  08_leakage_torque.png
+  01_axial_gap_pressure.csv
+  14_load_split.csv
+  02_psi_theta.csv
+  03_texture.csv
+  04_traction.csv
+  05_axial_flow.csv
+  12_flow_factors.csv
+  06_outer_history.csv
+  08_leakage_torque.csv
+  09_inner_convergence.csv
+训练总时间: 108.7 s (0h 01m 48.7s)

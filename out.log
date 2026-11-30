@@ -1,0 +1,5 @@
+H0 in [0.600, 4.021] (11 of 241 nodes have H<0.75, outside the flow-factor fit; 11 sit under the fluid floor H=0.75). p_asp(H=0) = 10.582 MPa, p_asp(H=-2.0) = 76.560 MPa, psc peak 5.120 MPa, nodes pinned at the contact-table floor: 0. GW keeps nominal H (table down to -2, interference OK); Reynolds/Patir–Cheng use clip(H, 0.75, 12) so φ_x/φ_fp stay positive (zeros ≈ 0.39 / 0.66). Nodes under the fluid floor are contact-dominated — average-flow φ is a flat model assumption there, not extrapolated physical Patir–Cheng.
+L_h = 230.0 mm; viscosity follows the bulk temperature.
+device: cuda (NVIDIA GeForce RTX 4090)
+film step β starts at 0.003, search ceiling 0.002 (linear-stability limit 2/|λ|max ≈ 0.0061), applied ||ΔH||_∞ ≤ 0.5; the load and ||ΔH||_∞ checks use the undamped step.
+outer 1/50 pass 1/3 step 1/1500 loss=1.403e+01 L_pde=7.458e+04 L_per=0.000e+00 L_bc=2.340e-11 L_theta=2.340e-11 L_cav=9.550e-12 eps=1.000e-01 lr=1.000e-03 psi_max=1.100e+00 psi_std_x=0.000e+00 res_scaled=5.347e-01 grad_norm=1.561e+02 theta_min=1.0000 cav=0.0%

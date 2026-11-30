@@ -1,0 +1,16 @@
+[
+  {
+    "band": [
+      0.45,
+      0.55
+    ],
+    "cav_frac": 0.0,
+    "theta_min": 0.5447926269956771,
+    "cav_y_min": null,
+    "cav_y_max": null,
+    "res_scaled": 2.7067567258348304,
+    "psi_max": 1.1115819293356957,
+    "steps_ran": 20,
+    "blew_up": false
+  }
+]

@@ -1,0 +1,825 @@
+"""Inner PINN for the cavitating average Reynolds equation.
+
+The network sees only (X, Y). The frozen gap H(Y), texture angle and viscosity
+enter through the flow-factor / film-coefficient field. Feeding H as a network
+input used to drop the chain-rule term N_H H' from autograd ∂/∂Y; H still
+affects the PDE only through those coefficients.
+
+Cavitation is carried by the Payvar–Salant Φ field. The network emits the single
+free scalar Φ, and the pressure and liquid fraction are its positive and negative
+parts, smoothened by ε:
+
+    F     = σ(Φ/ε)                  (→ 1 in full film, → 0 in the cavity)
+    Ψ     = ε·softplus(Φ/ε) = Φ⁺    (dimensionless film pressure; 0 in the cavity)
+    θ     = 1 − ε·softplus(−Φ/ε) = 1 + Φ⁻  (liquid fraction; 1 in full film)
+
+so Ψ ≥ 0 and θ ≤ 1 hold *by construction* for every Φ the network can emit, and
+the complementarity product is
+
+    Ψ(1−θ) = ε²·softplus(Φ/ε)·softplus(−Φ/ε)   → 0 off the switch, O(ε²) at it
+
+which is structural, not penalised. The same F = σ(Φ/ε) is exactly dΨ/dΦ, so the
+switch that keys the density and the shear source cannot drift from the pressure
+variable. The three quantities are tied by the identity Ψ + θ − 1 = Φ, i.e. Φ is
+also the pressure-plus-(θ−1) combination the old residual wrote by hand. Writing
+Ψ = F·Φ instead looks equivalent at convergence but leaks a negative Ψ of order
+−ε/4 into the switch region for a finite ε; the positive-part form has no leak.
+θ is clamped to [0,1] as a guard: unbounded Φ can drive 1 + Φ⁻ below 0, which has
+no physical meaning (the density deficit cannot exceed the density).
+
+The previous version emitted Ψ and θ from two independent heads, with Ψ =
+softplus(pre) ≥ 0 and the cavitation switch keyed on the *pre-activation*, because
+sigmoid(Ψ/ε) can never reach 0 once Ψ is constrained nonnegative. That made the
+cavity the Φ → −∞ limit of a stiff sigmoid and left the exact solution outside the
+network's reach: measured on this case the X-uniform exact solution swings by ±3.5
+in Ψ and is cavitated over roughly half the contact, while the two-head version
+pinned Ψ to the Dirichlet lift (Ψ ∈ [0.85, 1.11], 1−θ ≤ 1.5e-3).
+
+The X direction is kept for structure but carries no physics at this operating
+point: every coefficient depends on Y alone and the X-periodic source is
+X-independent, so the exact solution is X-uniform and any X ripple the network
+produces is spurious. The Y features therefore carry the real resolution.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import torch
+import torch.nn as nn
+
+from params import Config
+from physics import average_gap, fluid_gap, rotate_flow
+
+
+FREQS = (1, 2, 3, 6, 10, 16)
+# Y carries all the resolution. The Y basis is chosen to *vanish at both axial
+# ends*: sin(2πn y) and 1 − cos(2πn y) are zero at y = 0 and y = 1, so the
+# Dirichlet lift survives the Φ = lift + Y(1−Y)·raw construction and the cavity
+# front / axial boundary layer inside the contact is what these modes resolve.
+# The old single linear `y` input could not represent it: measured on this case
+# the closed-form exact solution is fit to 8.5e-3 by 40 Fourier modes versus
+# 6.3e-1 by the bare-y basis.
+YFREQS = (1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64)
+Y_WIDTH = 2 * len(YFREQS) + 1
+
+
+class LipPINN(nn.Module):
+    def __init__(self, hidden: int = 128, depth: int = 5, front: bool = False):
+        super().__init__()
+        self.front = bool(front)
+        self.w_min = 0.01
+        width_in = 2 * len(FREQS) + Y_WIDTH
+        layers: list[nn.Module] = []
+        d_in = width_in
+        for _ in range(depth):
+            layers.append(nn.Linear(d_in, hidden))
+            layers.append(nn.Tanh())
+            d_in = hidden
+        self.body = nn.Sequential(*layers)
+        # Single output: the free part of the F-Φ switch field Φ. Ψ, θ and F are
+        # all derived from it (see the module docstring), so there is nothing
+        # independent left for a second head to carry.
+        self.head = nn.Linear(hidden, 5 if self.front else 1)
+        nn.init.zeros_(self.head.weight)
+        nn.init.zeros_(self.head.bias)
+        self.phi_oil = 1.0
+        self.phi_mud = 1.1
+        # Optional fixed base profile Phi_base(y) for a warm start. When set,
+        # forward() returns Phi_base(y) + y(1-y)*raw instead of the linear lift,
+        # so the network starts *on* a reference solution and only learns a
+        # correction. The base is X-uniform (the 2-D reference's X-mean).
+        self.register_buffer("phi_base", torch.zeros(0))
+        self.base_on = False
+        self.base_kind = "none"
+        self.base_C = None
+        self._bx_n = 0
+        self._by_n = 0
+        # Optional fixed front positions (y1, y2, w1, w2). When set, forward()
+        # ignores the head's a1/a2/lw outputs and uses these values, so only P is
+        # trained: the cavity extent becomes a controlled parameter for the
+        # Q-vs-cavity sweep.
+        self.front_fixed = None
+
+    def set_bounds(self, phi_oil: float, phi_mud: float):
+        self.phi_oil = float(phi_oil)
+        self.phi_mud = float(phi_mud)
+
+    def set_front_fixed(self, y1: float, y2: float, w: float = 0.05) -> None:
+        """Freeze the two front positions/widths; only P is learned."""
+        if not self.front:
+            return
+        self.front_fixed = (float(y1), float(y2), float(w), float(w))
+
+    def set_front_init(self, y1: float = 0.20, y2: float = 0.88,
+                       w: float = 0.05, p0: float = 1.0) -> None:
+        """Initialise the front ansatz: two tanh fronts and a constant P."""
+        if not self.front:
+            return
+        import math
+        with torch.no_grad():
+            self.head.weight.zero_()
+            b = self.head.bias
+            b[0] = math.log(math.expm1(max(p0, 1.0e-6)))
+            b[1] = math.log(y1 / (1.0 - y1))
+            frac = (y2 - y1) / (1.0 - y1)
+            b[2] = math.log(frac / (1.0 - frac))
+            lw = math.log(math.expm1(max(w - self.w_min, 1.0e-6)))
+            b[3] = lw
+            b[4] = lw
+
+    def set_base(self, phi_base) -> None:
+        """Set a fixed base Phi_base(y) or Phi_base(x,y) for a warm start.
+
+        1-D: X-uniform profile (linear interpolation).
+        2-D: smooth separable Fourier fit of the grid, so the autograd
+        derivatives of the base are continuous (a bilinear buffer would have
+        zero second derivatives inside each cell and delta functions at the
+        nodes, which destroys the PDE residual).
+        """
+        b = torch.as_tensor(np.asarray(phi_base), dtype=torch.float64)
+        if b.ndim == 2:
+            self._fit_base_fourier(b.detach().cpu().numpy())
+            self.base_kind = "fourier"
+            self.base_on = True
+        else:
+            self.phi_base = b.reshape(-1).to(self.head.weight.device)
+            self.base_kind = "profile"
+            self.base_on = b.numel() > 1
+
+    def _fit_base_fourier(self, Phi) -> None:
+        ny, nx = Phi.shape
+        self._bx_n = max(1, min(16, nx // 2))
+        self._by_n = max(1, min(64, ny // 2))
+        X = np.linspace(0.0, 1.0, nx, endpoint=False)
+        Y = np.linspace(0.0, 1.0, ny)
+        Ax = [np.ones(nx)]
+        Ay = [np.ones(ny), Y]
+        for n in range(1, self._bx_n + 1):
+            Ax += [np.cos(2.0 * np.pi * n * X), np.sin(2.0 * np.pi * n * X)]
+        for n in range(1, self._by_n + 1):
+            Ay += [np.cos(2.0 * np.pi * n * Y), np.sin(2.0 * np.pi * n * Y)]
+        Ax = np.stack(Ax, axis=1)          # (nx, px)
+        Ay = np.stack(Ay, axis=1)          # (ny, py)
+        C = np.linalg.pinv(Ay) @ Phi @ np.linalg.pinv(Ax).T   # (py, px)
+        self.base_C = torch.as_tensor(C, dtype=torch.float64, device=self.head.weight.device)
+
+    def _xfeat(self, x):
+        feats = [torch.ones_like(x)]
+        for n in range(1, self._bx_n + 1):
+            feats += [torch.cos(2.0 * np.pi * n * x), torch.sin(2.0 * np.pi * n * x)]
+        return torch.cat(feats, dim=1)
+
+    def _yfeat(self, y):
+        feats = [torch.ones_like(y), y]
+        for n in range(1, self._by_n + 1):
+            feats += [torch.cos(2.0 * np.pi * n * y), torch.sin(2.0 * np.pi * n * y)]
+        return torch.cat(feats, dim=1)
+
+    def _base_at(self, x, y):
+        if self.base_kind == "fourier":
+            fx = self._xfeat(x)
+            fy = self._yfeat(y)
+            return (fy @ self.base_C * fx).sum(dim=1, keepdim=True)
+        n = self.phi_base.numel()
+        z = y.clamp(0.0, 1.0) * (n - 1)
+        i0 = torch.floor(z).long().clamp(0, max(n - 2, 0))
+        frac = z - i0.to(z.dtype)
+        b0 = self.phi_base[i0]
+        b1 = self.phi_base[(i0 + 1).clamp(max=n - 1)]
+        return b0 * (1.0 - frac) + b1 * frac
+
+    def reset_parameters(self):
+        """Restore the initial weights. The Dirichlet lift still enforces the boundary values."""
+        for layer in self.body:
+            if isinstance(layer, nn.Linear):
+                layer.reset_parameters()
+        nn.init.zeros_(self.head.weight)
+        nn.init.zeros_(self.head.bias)
+
+    def features(self, x, y):
+        parts = []
+        for n in FREQS:
+            parts.append(torch.sin(2.0 * math.pi * n * x))
+            parts.append(torch.cos(2.0 * math.pi * n * x))
+        for n in YFREQS:
+            parts.append(torch.sin(2.0 * math.pi * n * y))
+            parts.append(1.0 - torch.cos(2.0 * math.pi * n * y))
+        parts.append(y)
+        return torch.cat(parts, dim=-1)
+
+    def forward(self, x, y, eps: float = 1.0e-2, return_frac: bool = False):
+        raw = self.head(self.body(self.features(x, y)))
+        if self.front:
+            # Hard Dirichlet lift for P and a mask that forces C=0 at both
+            # boundaries, so psi(0)=1.0 and psi(1)=1.1 hold exactly (the front
+            # ansatz cannot drift the boundary pressure like the free P did).
+            P_lift = (1.0 - y) * self.phi_oil + y * self.phi_mud
+            P_free = torch.nn.functional.softplus(raw[:, 0:1])
+            P = P_lift + y * (1.0 - y) * P_free
+            y1 = torch.sigmoid(raw[:, 1:2])
+            y2 = y1 + (1.0 - y1) * torch.sigmoid(raw[:, 2:3])
+            w1 = self.w_min + torch.nn.functional.softplus(raw[:, 3:4])
+            w2 = self.w_min + torch.nn.functional.softplus(raw[:, 4:5])
+            if self.front_fixed is not None:
+                y1 = torch.full_like(y, self.front_fixed[0])
+                y2 = torch.full_like(y, self.front_fixed[1])
+                w1 = torch.full_like(y, self.front_fixed[2])
+                w2 = torch.full_like(y, self.front_fixed[3])
+            S1 = 0.5 * (1.0 + torch.tanh((y - y1) / w1))
+            S2 = 0.5 * (1.0 + torch.tanh((y - y2) / w2))
+            delta = 0.01
+            mask = (1.0 - torch.exp(-y / delta)) * (1.0 - torch.exp(-(1.0 - y) / delta))
+            C = S1 * (1.0 - S2) * mask
+            theta = 1.0 - C
+            psi = (1.0 - C) * P
+            phi = psi + theta - 1.0
+            frac = 1.0 - C
+            if return_frac:
+                return psi, theta, phi, frac
+            return psi, theta, phi
+        # Dirichlet lift along Y, modulated by Y(1-Y) so the free part vanishes at
+        # both boundaries (the old comment stands: without it a free network stops
+        # at the average of the two Dirichlet values).
+        gate = y * (1.0 - y)
+        if self.base_on:
+            phi = self._base_at(x, y) + gate * raw[:, 0:1]
+        else:
+            lift = (1.0 - y) * self.phi_oil + y * self.phi_mud
+            phi = lift + gate * raw[:, 0:1]
+        # Φ = θ − 1 + Ψ, so in the cavity (Ψ = 0) Φ ∈ [−1, 0]: Φ = −1 is a fully
+        # dry cavity (θ = 0) and nothing physical lives below it. Floor there so
+        # θ and the mixture density ρ/ρ_c = 1 + (1−F)Φ cannot go negative, which
+        # is also what keeps the Couette term bounded when Φ varies in X.
+        phi = torch.clamp(phi, min=-1.0)
+        # Payvar–Salant switch. F = σ(Φ/ε) is exactly dΨ/dΦ, so the same F keys
+        # the density and the shear source; Ψ and θ are the ε-smooth positive and
+        # negative parts of Φ (see the module docstring).
+        frac = torch.sigmoid(phi / eps)          # F: 1 = full film, 0 = cavity
+        psi = eps * torch.nn.functional.softplus(phi / eps)      # Ψ = Φ⁺  (>= 0)
+        theta = 1.0 - eps * torch.nn.functional.softplus(-phi / eps)  # θ = 1 + Φ⁻
+        return psi, theta, phi
+
+
+def _grad(u, x):
+    return torch.autograd.grad(u, x, torch.ones_like(u), create_graph=True)[0]
+
+
+def residual(psi, theta, phi, x, y, fields, xi: float, eps: float, frac_in=None):
+    """R = left-hand side − Couette term − shear term."""
+    if fields.get("textured", False):
+        # 2-D texture: full product-rule operator. The Y-only branch below is
+        # kept unchanged for the homogenised model.
+        k = fields["k"]
+        dpsi_x = _grad(psi, x)
+        dpsi_y = _grad(psi, y)
+        dpsi_xx = _grad(dpsi_x, x)
+        dpsi_yy = _grad(dpsi_y, y)
+        dpsi_xy = _grad(dpsi_x, y)
+        div = (
+            fields["kxx"] * dpsi_xx
+            + fields["kyy"] * (k ** 2) * dpsi_yy
+            + 2.0 * fields["kxy"] * k * dpsi_xy
+            + (fields["dkxx_dx"] + k * fields["dkxy_dy"]) * dpsi_x
+            + ((k ** 2) * fields["dkyy_dy"] + k * fields["dkxy_dx"]) * dpsi_y
+        )
+        frac = frac_in if frac_in is not None else torch.sigmoid(phi / eps)
+        density = 1.0 + (1.0 - frac) * phi
+        couette = density * fields["ht"]
+        shear = frac * (fields["dphi_scx_dx"] + k * fields["dphi_scy_dy"])
+        rhs = 6.0 * xi * _grad(couette, x) + 6.0 * xi * shear
+        res = div - rhs
+        return res, res
+
+    dpsi_x = _grad(psi, x)
+    dpsi_y = _grad(psi, y)
+    k = fields["k"]
+    # K = K(Y) is a frozen leaf. Autograd on K·∇Ψ would miss (∂K/∂Y)·∇Ψ;
+    # expand the product rule the same way shear already uses np.gradient.
+    # ∂/∂X needs no extra term: coefficients do not vary with X.
+    dflux_x_dx = fields["kxx"] * _grad(dpsi_x, x) + fields["kxy"] * k * _grad(dpsi_y, x)
+    dflux_y_dy = (
+        fields["kyy"] * (k ** 2) * _grad(dpsi_y, y)
+        + fields["dkyy_dy"] * (k ** 2) * dpsi_y
+        + fields["kyx"] * k * _grad(dpsi_x, y)
+        + fields["dkyx_dy"] * k * dpsi_x
+    )
+    div = dflux_x_dx + dflux_y_dy
+
+    # F-Φ switch, keyed on Φ (the same free field the network emits; Ψ = Φ⁺ and
+    # F = dΨ/dΦ = σ(Φ/ε)): Φ > 0 ⇒ F = 1 (full film, Ψ = Φ); Φ < 0 ⇒ F = 0
+    # (cavity, Ψ = 0, θ = 1+Φ).
+    frac = frac_in if frac_in is not None else torch.sigmoid(phi / eps)
+    # ρ/ρ_c − 1 = (1 − F) Φ, and Ψ + θ − 1 = Φ identically, which is why the code
+    # used to write density = 1 + (1 − cav)·(Ψ+θ−1). Same value, now structural.
+    density = 1.0 + (1.0 - frac) * phi
+    couette = density * fields["ht"]
+    # φ_cc = 0. Both shear derivatives are kept; ∂φ_scx/∂X is zero while the
+    # frozen coefficients depend only on Y.
+    #
+    # The shear source 6ξ k ∂φ_scy/∂Y is *identically zero* before the texture
+    # tilts: φ_scy ∝ sin(dα)cos(dα) with dα = a − π/2, so dα ≡ 0 gives φ_scy ≡ 0.
+    # Committing a finite texture angle in one outer therefore used to inject the
+    # whole source as a step. Measured on this case the first step of the opening
+    # pass jumped res_scaled 8.99e-4 → 8.19e0 (L_pde 6.0e-1 → 1.5e7) and the pass
+    # blew up within ~500 steps. fields["shear_ramp"] continues the source in from
+    # the pre-tilt field instead: at ramp 0 it equals fields["dphi_scy_dy_prev"]
+    # (which is ∂φ_scy/∂Y of the *previous* angle, exactly zero on the first tilt),
+    # and at ramp 1 it is the new ∂φ_scy/∂Y. The opening pass anneals the ramp
+    # 0 → 1 over its 4000 steps, so the source grows exactly as fast as the network
+    # can absorb it, and everything else (divergence, Couette) is left alone.
+    dphi_scy = fields["dphi_scy_dy_prev"] + fields["shear_ramp"] * (
+        fields["dphi_scy_dy"] - fields["dphi_scy_dy_prev"]
+    )
+    shear = frac * (fields["dphi_scx_dx"] + fields["k"] * dphi_scy)
+    rhs = 6.0 * xi * _grad(couette, x) + 6.0 * xi * shear
+    # Target residual (ramp = 1, the real physics). During the opening pass the
+    # equation itself is moving, so residuals are not comparable step to step: the
+    # ramped residual is smallest at step 1 by construction and would always "win"
+    # the best-snapshot race, pinning the source back near zero. The two differ
+    # only in the shear term, so the target is exact with no second forward pass:
+    #   R1 - Rr = -6ξ F k (1 - ramp)(∂φ_scy/∂Y|new - ∂φ_scy/∂Y|prev)
+    dphi_gap = fields["dphi_scy_dy"] - fields["dphi_scy_dy_prev"]
+    res = div - rhs
+    if float(fields["shear_ramp"]) < 1.0:
+        res_target = res - 6.0 * xi * frac * fields["k"] * (1.0 - fields["shear_ramp"]) * dphi_gap
+    else:
+        res_target = res
+    return res, res_target
+
+
+def _stack(cfg: Config, h, angle, device, angle_prev=None, shear_ramp0: float = 1.0):
+    """Collocation tensors. Y nodes match the static-pressure nodes.
+
+    `angle_prev` is the texture angle the network was last trained on. It only
+    feeds the shear-source continuation: φ_scy ∝ sin(dα)cos(dα) is identically
+    zero at the initial axial texture, so without it the first tilted pass sees
+    the whole source appear as a step (see residual()). Defaults to `angle`,
+    which makes the continuation a no-op.
+    """
+    # Two gaps, intentionally: the nominal H carries the asperity (GW) information
+    # and may be negative, while the fluid side needs the C1-regularised effective
+    # gap. H_T for the Couette term is a Gaussian average of the *nominal* gap, so
+    # it must see H < 0 — averaging the floored gap inflated it by up to 14.5× at
+    # H = -1.16. Keep h_nom for H_T and h for the flow-factor coefficients.
+    h_nom = np.asarray(h, dtype=float)
+    textured = (h_nom.ndim == 2)
+    y_np = np.linspace(0.0, 1.0, cfg.n_y)
+    x_np = np.linspace(0.0, 1.0, cfg.n_x, endpoint=False)
+    xx, yy = np.meshgrid(x_np, y_np, indexing="xy")
+    k = cfg.aspect
+
+    def t(a):
+        return torch.tensor(np.ascontiguousarray(a), dtype=torch.float64, device=device)
+
+    x = t(xx).reshape(-1, 1).requires_grad_(True)
+    y = t(yy).reshape(-1, 1).requires_grad_(True)
+
+    if textured:
+        # Discrete texture: H and every flow factor are 2-D. Use the full
+        # product-rule coefficients (see residual()).
+        h = fluid_gap(h_nom, cfg)
+        ang2 = np.broadcast_to(np.asarray(angle, dtype=float)[:, None], h.shape)
+        fac = rotate_flow(h, angle=ang2, gamma=cfg.gamma, sigma1=cfg.sigma1, sigma2=cfg.sigma2)
+        h3 = h ** 3
+        kxx = fac["phi_xx"] * h3
+        kyy = fac["phi_yy"] * h3
+        kxy = fac["phi_xy"] * h3
+        dkxx_dx = np.gradient(kxx, x_np, axis=1)
+        dkyy_dy = np.gradient(kyy, y_np, axis=0)
+        dkxy_dx = np.gradient(kxy, x_np, axis=1)
+        dkxy_dy = np.gradient(kxy, y_np, axis=0)
+        dphi_scx_dx = np.gradient(fac["phi_scx"], x_np, axis=1)
+        dphi_scy_dy = np.gradient(fac["phi_scy"], y_np, axis=0)
+        ht = np.maximum(average_gap(h_nom), 0.0)
+
+        def flat(a):
+            return t(a).reshape(-1, 1)
+
+        fields = {
+            "kxx": flat(kxx),
+            "kyy": flat(kyy),
+            "kxy": flat(kxy),
+            "kyx": flat(kxy),
+            "dkxx_dx": flat(dkxx_dx),
+            "dkyy_dy": flat(dkyy_dy),
+            "dkxy_dx": flat(dkxy_dx),
+            "dkxy_dy": flat(dkxy_dy),
+            "ht": flat(ht),
+            "dphi_scx_dx": flat(dphi_scx_dx),
+            "dphi_scy_dy": flat(dphi_scy_dy),
+            "dphi_scy_dy_prev": flat(dphi_scy_dy),
+            "phi_scy": flat(fac["phi_scy"]),
+            "shear_ramp": t(1.0),
+            "textured": True,
+            "k": k,
+        }
+    else:
+        h = fluid_gap(h_nom, cfg)
+        fac = rotate_flow(h, angle, cfg.gamma, cfg.sigma1, cfg.sigma2)
+        h3 = h ** 3
+        kxx = fac["phi_xx"] * h3
+        kyy = fac["phi_yy"] * h3
+        kxy = fac["phi_xy"] * h3
+        dkyy = np.gradient(kyy, y_np)
+        dkxy = np.gradient(kxy, y_np)
+        dphi = np.gradient(fac["phi_scy"], y_np)
+        if angle_prev is None:
+            dphi_prev = dphi
+        else:
+            fac_prev = rotate_flow(h, angle_prev, cfg.gamma, cfg.sigma1, cfg.sigma2)
+            dphi_prev = np.gradient(fac_prev["phi_scy"], y_np)
+        ht = np.maximum(average_gap(h_nom), 0.0)
+
+        def field_y(profile_1d):
+            return t(np.broadcast_to(profile_1d[:, None], xx.shape)).reshape(-1, 1)
+
+        fields = {
+            "kxx": field_y(kxx),
+            "kyy": field_y(kyy),
+            "kxy": field_y(kxy),
+            "kyx": field_y(kxy),
+            "dkyy_dy": field_y(dkyy),
+            "dkyx_dy": field_y(dkxy),
+            "ht": field_y(ht),
+            "dphi_scx_dx": t(np.zeros(xx.shape)).reshape(-1, 1),
+            "dphi_scy_dy": field_y(dphi),
+            "dphi_scy_dy_prev": field_y(dphi_prev),
+            "shear_ramp": t(float(shear_ramp0)),
+            "textured": False,
+            "k": k,
+        }
+    # Periodic samples and the two axial boundaries.
+    y_line = t(y_np).reshape(-1, 1)
+    x0 = torch.zeros_like(y_line).requires_grad_(True)
+    x1 = torch.ones_like(y_line).requires_grad_(True)
+    x_bc = t(x_np).reshape(-1, 1)
+    y0 = torch.zeros_like(x_bc)
+    y1 = torch.ones_like(x_bc)
+    return {
+        "x": x,
+        "y": y,
+        "fields": fields,
+        "per": (x0, x1, y_line),
+        "bc": (x_bc, y0, y1),
+        "shape": xx.shape,
+    }
+
+
+def _losses(model, pack, cfg: Config, mu: float, eps: float, xi_scale: float = 1.0):
+    x, y, fields = pack["x"], pack["y"], pack["fields"]
+    if getattr(model, "front", False):
+        psi, theta, phi, frac = model(x, y, eps, return_frac=True)
+    else:
+        psi, theta, phi = model(x, y, eps)
+        frac = None
+    res, res_target = residual(psi, theta, phi, x, y, fields, cfg.xi(mu) * xi_scale, eps,
+                               frac_in=frac)
+    # Soft focus on large residuals (theory §: A_ij with mean 1). Hard amax(R²)
+    # once blew grad_norm to 1e8; clamp then renormalise so mean(focus)=1.
+    r2 = res ** 2
+    mean_r2 = torch.mean(r2)
+    focus = (r2.detach() / (mean_r2.detach() + 1.0e-12)).clamp(1.0, 5.0)
+    focus = focus / torch.mean(focus).clamp_min(1.0e-12)
+    l_pde = torch.mean(focus * r2)
+
+    x0, x1, y_line = pack["per"]
+    # Fresh grad-enabled copies each call: the previous backward frees the graph.
+    x0 = x0.detach().requires_grad_(True)
+    x1 = x1.detach().requires_grad_(True)
+    psi0, th0, _ = model(x0, y_line, eps)
+    psi1, th1, _ = model(x1, y_line, eps)
+    d0 = _grad(psi0, x0)
+    d1 = _grad(psi1, x1)
+    l_per = torch.mean((psi1 - psi0) ** 2) + torch.mean((d1 - d0) ** 2) + torch.mean((th1 - th0) ** 2)
+
+    x_bc, y0, y1 = pack["bc"]
+    psi_l, th_l, _ = model(x_bc, y0, eps)
+    psi_m, th_m, _ = model(x_bc, y1, eps)
+    l_p = torch.mean((psi_l - cfg.phi_oil) ** 2) + torch.mean((psi_m - cfg.phi_mud) ** 2)
+    l_th = torch.mean((1.0 - th_l) ** 2) + torch.mean((1.0 - th_m) ** 2)
+    # Ψ(1−θ) = [ε softplus(Φ/ε)]·[ε softplus(−Φ/ε)], which vanishes as Φ moves
+    # off the switch and is O(ε²) at it. The parameterisation already satisfies the
+    # complementarity structure, so this is the ε-softening nudge, not the driver;
+    # it always uses the derived Ψ and θ, never a raw head output.
+    l_cav = torch.mean((psi * (1.0 - theta)) ** 2)
+    parts = {"pde": l_pde, "per": l_per, "bc": l_p, "theta": l_th, "cav": l_cav}
+    # ∂(L^{1/3})/∂θ = L^{-2/3}/3 · ∂L/∂θ. The factor is detached and floored:
+    # at L = 0 the analytic factor is infinite, and the periodic loss is ~0 by
+    # construction of the Fourier features.
+    total = sum(_cube_root(v) for v in parts.values())
+    # Track the *target* residual (ramp = 1), not the ramped one: during the opening
+    # pass the equation is moving, so only the target is comparable step to step and
+    # to the gate. res_target equals res exactly whenever the ramp is 1.
+    return total, parts, res_target.detach(), psi.detach(), theta.detach()
+
+
+def _cube_root(value: torch.Tensor) -> torch.Tensor:
+    # L^{-2/3}/3 diverges as L → 0. After the axial residual is already tiny that
+    # factor is ~10^4, every step is clipped, and tanh saturates before the
+    # texture update. Cap the multiplier.
+    scale = torch.pow(value.detach().clamp_min(1.0e-8), -2.0 / 3.0) / 3.0
+    return torch.clamp(scale, max=10.0) * value
+
+
+class _Adam:
+    """Adam without torch.optim.
+
+    This environment's torch.optim import pulls a broken torch.onnx package
+    (an empty exporter/__init__.py shadows exporter.py). The update itself is
+    the standard bias-corrected Adam step.
+    """
+
+    def __init__(self, params, lr: float):
+        self.params = [p for p in params if p.requires_grad]
+        self.lr = lr
+        self.t = 0
+        self.m = [torch.zeros_like(p) for p in self.params]
+        self.v = [torch.zeros_like(p) for p in self.params]
+
+    def zero_grad(self):
+        for p in self.params:
+            p.grad = None
+
+    def step(self):
+        self.t += 1
+        b1, b2, eps = 0.9, 0.999, 1.0e-8
+        with torch.no_grad():
+            for p, m, v in zip(self.params, self.m, self.v):
+                if p.grad is None:
+                    continue
+                g = p.grad
+                m.mul_(b1).add_(g, alpha=1.0 - b1)
+                v.mul_(b2).addcmul_(g, g, value=1.0 - b2)
+                mhat = m / (1.0 - b1 ** self.t)
+                vhat = v / (1.0 - b2 ** self.t)
+                p.add_(mhat / (vhat.sqrt() + eps), alpha=-self.lr)
+
+
+def _psi_stats(psi: torch.Tensor, shape: tuple[int, int]) -> tuple[float, float]:
+    grid = psi.detach().reshape(shape)
+    return float(grid.max()), float(grid.std(dim=1).mean())
+
+
+def _theta_stats(theta: torch.Tensor) -> tuple[float, float]:
+    """theta_min and the cavitated fraction (theta < 0.5), the direct cavitation
+    read-out. theta == 1 everywhere means no cavitation at all."""
+    flat = theta.detach().reshape(-1)
+    return float(flat.min()), float((flat < 0.5).double().mean())
+
+
+def _log_step(
+    label: str,
+    step: int,
+    steps: int,
+    total,
+    parts,
+    eps: float,
+    lr: float,
+    psi_max: float,
+    psi_std_x: float,
+    res_scaled: float,
+    grad_norm: float,
+    theta_min: float,
+    cav_frac: float,
+):
+    terms = " ".join(f"L_{name}={float(value):.3e}" for name, value in parts.items())
+    print(
+        f"{label} step {step + 1}/{steps} loss={float(total):.3e} {terms} "
+        f"eps={eps:.3e} lr={lr:.3e} psi_max={psi_max:.3e} psi_std_x={psi_std_x:.3e} "
+        f"res_scaled={res_scaled:.3e} grad_norm={grad_norm:.3e} "
+        f"theta_min={theta_min:.4f} cav={cav_frac * 100:.1f}%",
+        flush=True,
+    )
+
+
+def train_inner(
+    model: LipPINN,
+    cfg: Config,
+    h: np.ndarray,
+    angle: np.ndarray,
+    mu: float,
+    steps: int,
+    device: str,
+    label: str = "inner",
+    anneal: bool = True,
+    lr_fixed: float | None = None,
+    eps_from: float | None = None,
+    eps_to: float | None = None,
+    lr_from: float | None = None,
+    lr_to: float | None = None,
+    stop_res: float | None = None,
+    angle_prev: np.ndarray | None = None,
+    ramp_from: float = 1.0,
+    ramp_to: float = 1.0,
+    xi_scale: float = 1.0,
+):
+    pack = _stack(cfg, h, angle, device, angle_prev=angle_prev, shear_ramp0=ramp_from)
+    ramp = pack["fields"]["shear_ramp"]
+    # Early-stop floor for this pass. Defaults to the tight res_tol, but the outer
+    # loop passes post_tilt_res_gate once the texture has tilted: that is the
+    # residual the run has *declared* acceptable for proceeding, so grinding a
+    # full pass below it is pure waste. This was the 80%-of-runtime bug: after the
+    # tilt, res settles near 9.7e-3, which is below the 2e-2 gate the outer loop
+    # uses to advance, yet above res_tol=1e-3, so every one of the 8 passes ran to
+    # completion while pass-to-pass improvement was ~0 (ratio 1.004 measured).
+    gate_res = cfg.res_tol if stop_res is None else float(stop_res)
+    model.set_bounds(cfg.phi_oil, cfg.phi_mud)
+    model.to(device)
+    lr0 = cfg.lr_start if lr_from is None else lr_from
+    lr1 = cfg.lr_end if lr_to is None else lr_to
+    opt = _Adam(model.parameters(), lr=lr0)
+    last = None
+    every = cfg.log_every
+    trace = []
+    xi = cfg.xi(mu) * xi_scale
+    xi_target = cfg.xi(mu)
+    best_res = float("inf")
+    best_snap = None
+    best_last = None
+    best_ramp = float(ramp_to)
+    blew_up = False
+    eps_target = cfg.eps_end if eps_to is None else eps_to
+    for step in range(steps):
+        if anneal:
+            frac = step / max(steps - 1, 1)
+            lr = lr0 + (lr1 - lr0) * frac
+            eps0 = cfg.eps_start if eps_from is None else eps_from
+            eps = eps0 + (eps_target - eps0) * frac
+        else:
+            lr = lr1 if lr_fixed is None else lr_fixed
+            eps = eps_target
+        # Continue the post-tilt shear source in over this pass. ramp_from is the
+        # value the last pass reached (1 once the source is fully committed), so a
+        # blown-up opening pass resumes from where it stopped instead of re-stepping
+        # the source from 0. Every non-opening pass runs ramp_from = ramp_to = 1,
+        # which makes the residual bit-for-bit the old one.
+        if ramp_to != ramp_from or ramp_to != 1.0:
+            ramp.fill_(ramp_from + (ramp_to - ramp_from) * ((step + 1) / max(steps, 1)))
+        opt.lr = lr
+        opt.zero_grad()
+        total, parts, res, psi, theta = _losses(model, pack, cfg, mu, eps, xi_scale)
+        if not torch.isfinite(total):
+            blew_up = True
+            if best_snap is not None:
+                model.load_state_dict(best_snap)
+                last = best_last
+                ramp.fill_(best_ramp)
+                print(f"{label} non-finite loss at step {step + 1}; restore best res={best_res:.3e}", flush=True)
+                break
+            raise RuntimeError(f"non-finite loss at inner step {step}")
+        res_scaled = float(torch.max(torch.abs(res)).item() / (6.0 * xi))
+        if res_scaled < best_res:
+            best_res = res_scaled
+            best_snap = {key: value.detach().clone() for key, value in model.state_dict().items()}
+            best_last = (parts, res, psi, theta, eps)
+            best_ramp = float(ramp)
+        elif best_res < 1.0 and res_scaled > max(1.0, 10.0 * best_res):
+            blew_up = True
+            model.load_state_dict(best_snap)
+            last = best_last
+            ramp.fill_(best_ramp)
+            print(
+                f"{label} residual blew up to {res_scaled:.3e} at step {step + 1}; "
+                f"restore best res={best_res:.3e} and stop this pass",
+                flush=True,
+            )
+            break
+        due = step == 0 or step == steps - 1 or (every > 0 and (step + 1) % every == 0) or res_scaled <= gate_res
+        if res_scaled <= gate_res:
+            psi_max, psi_std_x = _psi_stats(psi, pack["shape"])
+            theta_min, cav_frac = _theta_stats(theta)
+            _log_step(label, step, steps, total, parts, eps, lr, psi_max, psi_std_x, res_scaled, 0.0,
+                      theta_min, cav_frac)
+            trace.append({
+                "step": step + 1,
+                "steps": steps,
+                "loss": float(total),
+                "L_pde": float(parts["pde"]),
+                "L_per": float(parts["per"]),
+                "L_bc": float(parts["bc"]),
+                "L_theta": float(parts["theta"]),
+                "L_cav": float(parts["cav"]),
+                "eps": float(eps),
+                "lr": float(lr),
+                "psi_max": psi_max,
+                "psi_std_x": psi_std_x,
+                "res_scaled": res_scaled,
+                "grad_norm": 0.0,
+                "theta_min": theta_min,
+                "cav_frac": cav_frac,
+            })
+            last = (parts, res, psi, theta, eps)
+            print(f"{label} residual {res_scaled:.3e} met {gate_res:.3e}; stop this pass", flush=True)
+            break
+        total.backward()
+        grad_norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0))
+        if due:
+            psi_max, psi_std_x = _psi_stats(psi, pack["shape"])
+            theta_min, cav_frac = _theta_stats(theta)
+            _log_step(label, step, steps, total, parts, eps, lr, psi_max, psi_std_x, res_scaled, grad_norm,
+                      theta_min, cav_frac)
+            trace.append({
+                "step": step + 1,
+                "steps": steps,
+                "loss": float(total),
+                "L_pde": float(parts["pde"]),
+                "L_per": float(parts["per"]),
+                "L_bc": float(parts["bc"]),
+                "L_theta": float(parts["theta"]),
+                "L_cav": float(parts["cav"]),
+                "eps": float(eps),
+                "lr": float(lr),
+                "psi_max": psi_max,
+                "psi_std_x": psi_std_x,
+                "res_scaled": res_scaled,
+                "grad_norm": grad_norm,
+                "theta_min": theta_min,
+                "cav_frac": cav_frac,
+            })
+        opt.step()
+        last = (parts, res, psi, theta, eps)
+    steps_ran = int(trace[-1]["step"]) if trace else 0
+    # Polish only when the pass actually completed its source ramp and kept its own
+    # weights. Pinning the ramp to 1 after a blow-up restore would polish the wrong
+    # equation (the restored weights live at best_ramp), which is exactly the jump
+    # this continuation exists to remove. Non-opening passes always have
+    # ramp_from = ramp_to = 1, so this is a no-op change for them.
+    finished_ramp = float(ramp) >= ramp_to - 1.0e-9
+    # Skip polish when the pass already met res_tol on the first evaluation.
+    if (
+        cfg.lbfgs_steps > 0
+        and last is not None
+        and steps_ran > 1
+        and not blew_up
+        and finished_ramp
+    ):
+        # Adam coarse search, then short L-BFGS polish (theory training schedule).
+        # Keep the ε left by Adam so an open/mid anneal is not suddenly hardened.
+        eps_lbfgs = float(last[4])
+        try:
+            opt_l = torch.optim.LBFGS(
+                model.parameters(), max_iter=cfg.lbfgs_steps, history_size=20, line_search_fn="strong_wolfe"
+            )
+        except ImportError as exc:
+            print(f"L-BFGS skipped: torch.optim failed to import ({exc}).", flush=True)
+        else:
+            print(f"{label} L-BFGS polish {cfg.lbfgs_steps} iters (eps={eps_lbfgs:g})", flush=True)
+
+            def closure():
+                opt_l.zero_grad()
+                total, parts, res, psi, theta = _losses(model, pack, cfg, mu, eps_lbfgs, xi_scale)
+                total.backward()
+                return total
+
+            opt_l.step(closure)
+            tail = _losses(model, pack, cfg, mu, eps_lbfgs, xi_scale)
+            last = (tail[1], tail[2], tail[3], tail[4], eps_lbfgs)
+    parts, res, psi, theta, eps = last
+    shape = pack["shape"]
+    xi = cfg.xi(mu)
+    res_np = res.cpu().numpy().reshape(shape)
+    psi_np = psi.cpu().numpy().reshape(shape)
+    theta_np = theta.cpu().numpy().reshape(shape)
+    # shape is (n_y, n_x) because meshgrid indexing xy with y varying on axis 0? 
+    # np.meshgrid(x, y, indexing="xy") gives xx.shape = (len(y), len(x)). Yes (n_y, n_x).
+    report = {name: float(val.detach().cpu()) for name, val in parts.items()}
+    report["res_scaled"] = float(np.max(np.abs(res_np)) / (6.0 * xi))
+    report["res_scaled_target"] = float(np.max(np.abs(res_np)) / (6.0 * xi_target))
+    report["xi_scale"] = float(xi_scale)
+    report["cav_scaled"] = float(np.max(np.abs(psi_np * (1.0 - theta_np))) / max(np.max(psi_np), 1.0e-8))
+    report["eps"] = float(eps)
+    report["psi_max"] = float(np.max(psi_np))
+    report["psi_std_x"] = float(np.mean(np.std(psi_np, axis=1)))
+    report["theta_min"] = float(np.min(theta_np))
+    report["cav_frac"] = float(np.mean(theta_np < 0.5))
+    report["blew_up"] = bool(blew_up)
+    report["steps_ran"] = int(steps_ran)
+    # Shear-source continuation reached *by the weights that are kept* (1.0 = fully
+    # committed). A blown-up pass restores its best snapshot and its ramp, so the
+    # outer loop re-enters from exactly there instead of re-stepping the source.
+    report["shear_ramp"] = float(best_ramp)
+    return {
+        "psi": psi_np,
+        "theta": theta_np,
+        "report": report,
+        "trace": trace,
+    }
+
+
+def axial_pressure(psi: np.ndarray, cfg: Config) -> np.ndarray:
+    """Circumferential mean of the dimensional film pressure."""
+    return psi.mean(axis=1) * cfg.delta_p + cfg.p_cav
+
+
+def axial_derivative_means(psi: np.ndarray, cfg: Config):
+    """X-mean of ∂Ψ/∂X and ∂Ψ/∂Y on the dimensionless grid."""
+    n_y, n_x = psi.shape
+    x = np.linspace(0.0, 1.0, n_x, endpoint=False)
+    # Periodic derivative in X.
+    dx = 1.0 / n_x
+    dpsi_dx = (np.roll(psi, -1, axis=1) - np.roll(psi, 1, axis=1)) / (2.0 * dx)
+    y = np.linspace(0.0, 1.0, n_y)
+    dpsi_dy = np.gradient(psi, y, axis=0)
+    return dpsi_dx.mean(axis=1), dpsi_dy.mean(axis=1), x
