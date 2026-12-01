@@ -52,6 +52,9 @@ class Config:
     sigma1: float = 0.0
     sigma2: float = 1.0e-6
     gamma: float = 1.0 / 3.0
+    # He Table: roughness correlation lengths (m); gamma=lambda_x/lambda_y.
+    lambda_x: float = 1.667e-6
+    lambda_y: float = 5.0e-6
     theta0: float = 1.5707963267948966  # = a0, π/2: initial axial texture angle
     eta: float = 1.0e12                 # 1/m^2
     asperity_radius: float = 4.0e-6     # m

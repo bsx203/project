@@ -50,7 +50,7 @@ import torch
 import torch.nn as nn
 
 from params import Config
-from physics import average_gap, fluid_gap, rotate_flow
+from physics import average_gap, ellipse_angle_gamma, fluid_gap, rotate_flow
 
 
 FREQS = (1, 2, 3, 6, 10, 16)
@@ -409,7 +409,10 @@ def _stack(cfg: Config, h, angle, device, angle_prev=None, shear_ramp0: float = 
         # product-rule coefficients (see residual()).
         h = fluid_gap(h_nom, cfg)
         ang2 = np.broadcast_to(np.asarray(angle, dtype=float)[:, None], h.shape)
-        fac = rotate_flow(h, angle=ang2, gamma=cfg.gamma, sigma1=cfg.sigma1, sigma2=cfg.sigma2)
+        _kap2 = np.tan(cfg.theta0 - ang2)
+        _th2, _ge2 = ellipse_angle_gamma(_kap2, cfg.lambda_x, cfg.lambda_y)
+        fac = rotate_flow(h, angle=_th2, gamma=float(np.mean(_ge2)),
+                          sigma1=cfg.sigma1, sigma2=cfg.sigma2)
         h3 = h ** 3
         kxx = fac["phi_xx"] * h3
         kyy = fac["phi_yy"] * h3
@@ -447,7 +450,10 @@ def _stack(cfg: Config, h, angle, device, angle_prev=None, shear_ramp0: float = 
         }
     else:
         h = fluid_gap(h_nom, cfg)
-        fac = rotate_flow(h, angle, cfg.gamma, cfg.sigma1, cfg.sigma2)
+        _kap = np.tan(cfg.theta0 - np.asarray(angle, dtype=float))
+        _th, _ge = ellipse_angle_gamma(_kap, cfg.lambda_x, cfg.lambda_y)
+        _guse = float(np.mean(_ge))
+        fac = rotate_flow(h, _th, _guse, cfg.sigma1, cfg.sigma2)
         h3 = h ** 3
         kxx = fac["phi_xx"] * h3
         kyy = fac["phi_yy"] * h3
@@ -458,7 +464,9 @@ def _stack(cfg: Config, h, angle, device, angle_prev=None, shear_ramp0: float = 
         if angle_prev is None:
             dphi_prev = dphi
         else:
-            fac_prev = rotate_flow(h, angle_prev, cfg.gamma, cfg.sigma1, cfg.sigma2)
+            _kp = np.tan(cfg.theta0 - np.asarray(angle_prev, dtype=float))
+            _tp, _gp = ellipse_angle_gamma(_kp, cfg.lambda_x, cfg.lambda_y)
+            fac_prev = rotate_flow(h, _tp, float(np.mean(_gp)), cfg.sigma1, cfg.sigma2)
             dphi_prev = np.gradient(fac_prev["phi_scy"], y_np)
         ht = np.maximum(average_gap(h_nom), 0.0)
 

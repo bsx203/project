@@ -52,7 +52,7 @@ def test_angle_identity_and_cross_flow():
     assert np.all(phi_x(h, 3.0) > 1.0)
     kappa = np.array([0.0, 0.5, -0.5])
     got = texture_angle(kappa, cfg.theta0)
-    assert np.allclose(got, cfg.theta0 + np.arctan(kappa))
+    assert np.allclose(got, cfg.theta0 - np.arctan(kappa))
 
 
 def test_rotation_matches_documented_tensor_formulas():
@@ -82,7 +82,9 @@ def test_rotation_matches_documented_tensor_formulas():
             "phi_yy": c2 * px90 + s2 * px0,
             "phi_xy": sc * (px0 - px90),
             "phi_scx": c2 * sc0 + s2 * sc90,
-            "phi_scy": sc * (sc90 - sc0),
+            # sign fixed against He Fig. (b): kappa>0 (a<90) must pump
+            # toward the mud side; Lo's bracket is sc*(sc0-sc90) here.
+            "phi_scy": sc * (sc0 - sc90),
         }
         for key, want in expect.items():
             assert np.allclose(fac[key], want, atol=1.0e-12), (deg, key)
@@ -175,7 +177,7 @@ def test_compliance_assembly_matches_quadrature():
     cfg = Config()
     y = np.linspace(0.0, cfg.length_y, 21)
     length = cfg.length_y
-    prefactor = 2.0 / (np.pi * cfg.young_star)
+    prefactor = cfg.normal_scale * 2.0 / (np.pi * cfg.young_star)
     matrix = normal_matrix(cfg, y)
 
     def shape(s, a, b, c):
@@ -292,7 +294,7 @@ def test_shear_source_continuation_removes_the_tilt_jump():
     2. ramp 1 gives the new angle's source exactly, so every later pass is
        unchanged.
     """
-    from physics import rotate_flow, fluid_gap
+    from physics import rotate_flow, fluid_gap, ellipse_angle_gamma
     from pinn import _stack
 
     cfg = Config()
@@ -305,12 +307,13 @@ def test_shear_source_continuation_removes_the_tilt_jump():
     h = 1.5 + 0.5 * np.cos(2.0 * np.pi * y)
     hfl = fluid_gap(h, cfg)
 
-    d_prev = np.gradient(
-        rotate_flow(hfl, angle_prev, cfg.gamma, cfg.sigma1, cfg.sigma2)["phi_scy"], y
-    )
-    d_new = np.gradient(
-        rotate_flow(hfl, angle_new, cfg.gamma, cfg.sigma1, cfg.sigma2)["phi_scy"], y
-    )
+    def _fac(angle):
+        kappa = np.tan(cfg.theta0 - angle)
+        th, ge = ellipse_angle_gamma(kappa, cfg.lambda_x, cfg.lambda_y)
+        return rotate_flow(hfl, th, float(np.mean(ge)), cfg.sigma1, cfg.sigma2)
+
+    d_prev = np.gradient(_fac(angle_prev)["phi_scy"], y)
+    d_new = np.gradient(_fac(angle_new)["phi_scy"], y)
 
     def field(ramp):
         pack = _stack(cfg, h, angle_new, "cpu", angle_prev=angle_prev)

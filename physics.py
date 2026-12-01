@@ -153,6 +153,31 @@ def erf_vec(x):
     return np.vectorize(math.erf, otypes=[float])(x)
 
 
+
+
+def ellipse_angle_gamma(kappa, lambda_x: float, lambda_y: float):
+    """Principal axis and aspect ratio of the sheared correlation ellipse.
+
+    F_s = [[1, kappa],[0,1]],  S0 = diag(lambda_x^2, lambda_y^2),
+    S = F_s S0 F_s^T.  theta is the major-axis angle (the axial/long-
+    correlation direction at kappa=0), gamma_e = sqrt(lambda_min/lambda_max).
+    This is a shape-convection mapping: no flattening/curvature/height change.
+    """
+    k = np.asarray(kappa, dtype=float)
+    lx2 = float(lambda_x) ** 2
+    ly2 = float(lambda_y) ** 2
+    Sxx = lx2 + k * k * ly2
+    Syy = ly2
+    Sxy = k * ly2
+    theta = 0.5 * np.arctan2(2.0 * Sxy, Sxx - Syy)
+    tr = Sxx + Syy
+    disc = np.sqrt(((Sxx - Syy) / 2.0) ** 2 + Sxy ** 2)
+    l1 = tr / 2.0 + disc
+    l2 = tr / 2.0 - disc
+    gamma_e = np.sqrt(np.maximum(l2, 1.0e-30) / np.maximum(l1, 1.0e-30))
+    return theta, gamma_e
+
+
 def rotate_flow(h, angle, gamma: float, sigma1: float, sigma2: float):
     """Tensor flow factors for a texture whose ridge lies at `angle` from +x.
 
@@ -183,12 +208,13 @@ def rotate_flow(h, angle, gamma: float, sigma1: float, sigma2: float):
     scx = sign * phi_sc_single(h, gamma)
     scy = sign * phi_sc_single(h, 1.0 / gamma)
     phi_scx = c2 * scx + s2 * scy
-    # Lo's orientation formula [10] uses the opposite bracket order to [8]:
-    # φ_s,c,y = sin a cos a [(φ_sc)_{θ=90} − (φ_sc)_{θ=0}]. Since sc here is
-    # sin(dα)cos(dα) = −sin a cos a, that is sc·(scy − scx), not sc·(scx − scy).
-    # The numerator is the one place the shear cross term differs from the
-    # pressure cross term; using the same order as φ_xy flips its sign.
-    phi_scy = sc * (scy - scx)
+    # Lo's orientation formula: φ_s,c,y = sin a cos a [(φ_sc)_{θ=90} − (φ_sc)_{θ=0}].
+    # Here sc = sin(dα)cos(dα) = −sin a cos a, so the formula is
+    # sc·(scx − scy).  The previous sc·(scy − scx) was the opposite sign: with
+    # u_t increasing in y (κ>0, a<90) it drove the shear pumping toward the oil
+    # side and forced a negative pressure, contradicting He Fig. (b) (positive
+    # P_f peak toward the mud side).  Sign fixed against that figure.
+    phi_scy = sc * (scx - scy)
     return {
         "phi_xx": phi_xx,
         "phi_yy": phi_yy,
@@ -402,14 +428,16 @@ def kappa_from_displacement(ut: np.ndarray, y: np.ndarray) -> np.ndarray:
 
 
 def texture_angle(kappa: np.ndarray, theta0: float) -> np.ndarray:
-    """Material line at theta0=pi/2: theta = pi/2 + arctan(kappa).
+    """Material-line angle: theta = theta0 - arctan(kappa)  (mod pi).
 
-    Sign convention fixed against He Fig. 9/12: with kappa>0 the texture must
-    pump toward the mud side (phi_scy>0) and produce the positive P_f peak of
-    He Fig. (b).  The previous theta0 - arctan(kappa) drove the pumping toward
-    the oil side, giving a negative pressure / spurious cavity.
+    Derivation: x' = x + u_t(y), y' = y; the material line (cos theta0,
+    sin theta0) maps to (cos theta0 + kappa sin theta0, sin theta0), so
+    theta = atan2(sin theta0, cos theta0 + kappa sin theta0); for theta0=pi/2
+    this is theta = pi/2 - arctan(kappa).  This is the *material line*, not a
+    universal flow-factor angle; the flow factors use the sheared correlation
+    ellipse (see ellipse_angle_gamma).
     """
-    return theta0 + np.arctan(kappa)
+    return theta0 - np.arctan(kappa)
 
 
 def pumping_rate(cfg: Config, h, angle, mu: float, dpsi_dx, dpsi_dy, y_is_nodes: bool = True) -> dict:
@@ -428,7 +456,9 @@ def pumping_rate(cfg: Config, h, angle, mu: float, dpsi_dx, dpsi_dy, y_is_nodes:
     Here they are fields on the axial nodes (circumferential means of the derivatives).
     """
     h = fluid_gap(h, cfg)
-    fac = rotate_flow(h, angle, cfg.gamma, cfg.sigma1, cfg.sigma2)
+    _kap = np.tan(cfg.theta0 - np.asarray(angle, dtype=float))
+    _th, _ge = ellipse_angle_gamma(_kap, cfg.lambda_x, cfg.lambda_y)
+    fac = rotate_flow(h, _th, float(np.mean(_ge)), cfg.sigma1, cfg.sigma2)
     k = cfg.aspect
     # He S2: pressure term enters with a minus, the shear term with a plus.
     q_y = (-np.power(h, 3) * (fac["phi_yx"] * dpsi_dx + fac["phi_yy"] * k * dpsi_dy)

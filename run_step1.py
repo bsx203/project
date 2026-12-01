@@ -140,7 +140,7 @@ def tangential_update(cfg: Config, case: dict, h, angle, mu: float, dp_dx, pasp,
     if cap > 0.0 and np.max(np.abs(delta)) > cap:
         delta = np.clip(delta, -cap, cap)
         angle_new = angle + delta
-        kappa_used = np.tan(angle_new - cfg.theta0)
+        kappa_used = np.tan(cfg.theta0 - angle_new)
     return ut_new, kappa_used, angle_new, kerr, pre_angle, delta
 
 
@@ -346,7 +346,7 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
         kappa = np.full_like(h, float(kappa_uniform))
         ut = np.zeros_like(h)
         ut[1:] = np.cumsum(0.5 * (kappa[1:] + kappa[:-1]) * np.diff(case["y"]))
-        angle = cfg.theta0 + np.arctan(kappa)
+        angle = cfg.theta0 - np.arctan(kappa)
         print(f"[init] fixed kappa={kappa_uniform:g} -> angle {np.degrees(angle[0]):.3f} deg; "
               f"tangential feedback OFF", flush=True)
     elif getattr(cfg, "freeze_angle", False):
@@ -1429,6 +1429,8 @@ def build_config(args) -> Config:
     cfg.init_weights = getattr(args, "init_weights", "")
     cfg.init_state = getattr(args, "init_state", "")
     cfg.init_mu = getattr(args, "init_mu", None)
+    if getattr(args, "mu_beta", None) is not None:
+        cfg.beta = args.mu_beta
     cfg.freeze_angle = getattr(args, "freeze_angle", False)
     cfg.front_flooded = getattr(args, "front_flooded", False)
     cfg.kappa_uniform = getattr(args, "kappa_uniform", None)
@@ -1524,6 +1526,7 @@ def main():
                         help="state_dict to initialise the PINN (e.g. outputs/pinn_continuation_fields_stage1.pt)")
     parser.add_argument("--init-state", type=str, default="",
                         help="npz with h/angle/(kappa/ut) to start from (e.g. outputs/coupled_ref_fields.npz)")
+    parser.add_argument("--mu-beta", type=float, default=None, help="viscosity-temperature coefficient; 0 = isothermal (mu stays at --init-mu)")
     parser.add_argument("--init-mu", type=float, default=None,
                         help="override the mu read from --init-state (the baseline npz stored the terminal target mu)")
     parser.add_argument("--freeze-angle", dest="freeze_angle", action="store_true", default=False,
