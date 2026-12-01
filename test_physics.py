@@ -52,7 +52,7 @@ def test_angle_identity_and_cross_flow():
     assert np.all(phi_x(h, 3.0) > 1.0)
     kappa = np.array([0.0, 0.5, -0.5])
     got = texture_angle(kappa, cfg.theta0)
-    assert np.allclose(got, cfg.theta0 - np.arctan(kappa))
+    assert np.allclose(got, cfg.theta0 + np.arctan(kappa))
 
 
 def test_rotation_matches_documented_tensor_formulas():

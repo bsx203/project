@@ -1,9 +1,0 @@
-[init] weights from outputs/he_base2/pinn_final.pt
-[init] state from outputs/he_base2/step1_fields.npz: h[0.626,4.081] angle[90.0,90.0]deg mu=0.03490580370652825
-[init] fixed kappa=0.02 -> angle 88.854 deg; tangential feedback OFF
-H0 in [0.626, 4.081] (11 of 241 nodes have H<0.75, outside the flow-factor fit; 11 sit under the fluid floor H=0.75). p_asp(H=0) = 10.582 MPa, p_asp(H=-2.0) = 76.560 MPa, psc peak 5.120 MPa, nodes pinned at the contact-table floor: 0. GW keeps nominal H (table down to -2, interference OK); Reynolds/Patir–Cheng use clip(H, 0.75, 12) so φ_x/φ_fp stay positive (zeros ≈ 0.39 / 0.66). Nodes under the fluid floor are contact-dominated — average-flow φ is a flat model assumption there, not extrapolated physical Patir–Cheng.
-L_h = 230.0 mm; viscosity follows the bulk temperature.
-device: cpu (8 torch threads)
-film step β starts at 6e-05, search ceiling 6e-05 (linear-stability limit 2/|λ|max ≈ 0.0061), applied ||ΔH||_∞ ≤ 0.5; the load and ||ΔH||_∞ checks use the undamped step.
-outer 1/4 pass 1/2 step 1/500 loss=9.647e+00 L_pde=2.371e+04 L_per=1.452e-39 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.786e-03 eps=1.000e-01 lr=1.000e-03 psi_max=1.100e+00 psi_std_x=3.441e-07 res_scaled=6.691e-01 grad_norm=9.042e+02 theta_min=0.7254 cav=0.0%
-outer 1/4 pass 1/2 step 100/500 loss=5.202e+00 L_pde=3.649e+03 L_per=1.599e-36 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=9.358e-03 eps=8.036e-02 lr=8.214e-04 psi_max=1.100e+00 psi_std_x=6.103e-06 res_scaled=2.210e-01 grad_norm=7.051e+02 theta_min=0.7340 cav=0.0%

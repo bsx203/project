@@ -94,6 +94,11 @@ class LipPINN(nn.Module):
         self.base_on = False
         self.base_kind = "none"
         self.base_C = None
+        # Full-film equation: psi = phi (no softplus), F=1, theta=1.  This is
+        # the He full-film branch (Fig. b): the pressure can overshoot the
+        # Dirichlet values, and q_Y = -kyy psi_y + 6xi phi_scy is the flux of
+        # the same residual, so L_qy is a consistent constraint.
+        self.full_film = False
         self._bx_n = 0
         self._by_n = 0
         # Optional fixed front positions (y1, y2, w1, w2). When set, forward()
@@ -105,6 +110,9 @@ class LipPINN(nn.Module):
     def set_bounds(self, phi_oil: float, phi_mud: float):
         self.phi_oil = float(phi_oil)
         self.phi_mud = float(phi_mud)
+
+    def set_full_film(self, on: bool = True) -> None:
+        self.full_film = bool(on)
 
     def set_front_fixed(self, y1: float, y2: float, w: float = 0.05) -> None:
         """Freeze the two front positions/widths; only P is learned."""
@@ -253,6 +261,14 @@ class LipPINN(nn.Module):
         # θ and the mixture density ρ/ρ_c = 1 + (1−F)Φ cannot go negative, which
         # is also what keeps the Couette term bounded when Φ varies in X.
         phi = torch.clamp(phi, min=-1.0)
+        if self.full_film:
+            # Full-film equation: Psi = Phi directly (no softplus), F=1, theta=1.
+            psi = phi
+            theta = torch.ones_like(phi)
+            frac = torch.ones_like(phi)
+            if return_frac:
+                return psi, theta, phi, frac
+            return psi, theta, phi
         # Payvar–Salant switch. F = σ(Φ/ε) is exactly dΨ/dΦ, so the same F keys
         # the density and the shear source; Ψ and θ are the ε-smooth positive and
         # negative parts of Φ (see the module docstring).
@@ -286,9 +302,15 @@ def residual(psi, theta, phi, x, y, fields, xi: float, eps: float, frac_in=None)
         )
         frac = frac_in if frac_in is not None else torch.sigmoid(phi / eps)
         density = 1.0 + (1.0 - frac) * phi
+        if fields.get("full_film", False):
+            frac = torch.ones_like(phi)
+            density = 1.0
         couette = density * fields["ht"]
         shear = frac * (fields["dphi_scx_dx"] + k * fields["dphi_scy_dy"])
-        rhs = 6.0 * xi * _grad(couette, x) + 6.0 * xi * shear
+        if fields.get("full_film", False):
+            rhs = 6.0 * xi * fields["dht_dx"] + 6.0 * xi * shear
+        else:
+            rhs = 6.0 * xi * _grad(couette, x) + 6.0 * xi * shear
         res = div - rhs
         return res, res
 
@@ -314,6 +336,9 @@ def residual(psi, theta, phi, x, y, fields, xi: float, eps: float, frac_in=None)
     # ρ/ρ_c − 1 = (1 − F) Φ, and Ψ + θ − 1 = Φ identically, which is why the code
     # used to write density = 1 + (1 − cav)·(Ψ+θ−1). Same value, now structural.
     density = 1.0 + (1.0 - frac) * phi
+    if fields.get("full_film", False):
+        frac = torch.ones_like(phi)
+        density = 1.0
     couette = density * fields["ht"]
     # φ_cc = 0. Both shear derivatives are kept; ∂φ_scx/∂X is zero while the
     # frozen coefficients depend only on Y.
@@ -333,7 +358,10 @@ def residual(psi, theta, phi, x, y, fields, xi: float, eps: float, frac_in=None)
         fields["dphi_scy_dy"] - fields["dphi_scy_dy_prev"]
     )
     shear = frac * (fields["dphi_scx_dx"] + fields["k"] * dphi_scy)
-    rhs = 6.0 * xi * _grad(couette, x) + 6.0 * xi * shear
+    if fields.get("full_film", False):
+        rhs = 6.0 * xi * fields["dht_dx"] + 6.0 * xi * shear
+    else:
+        rhs = 6.0 * xi * _grad(couette, x) + 6.0 * xi * shear
     # Target residual (ramp = 1, the real physics). During the opening pass the
     # equation itself is moving, so residuals are not comparable step to step: the
     # ramped residual is smallest at step 1 by construction and would always "win"
@@ -407,12 +435,14 @@ def _stack(cfg: Config, h, angle, device, angle_prev=None, shear_ramp0: float = 
             "dkxy_dx": flat(dkxy_dx),
             "dkxy_dy": flat(dkxy_dy),
             "ht": flat(ht),
+            "dht_dx": flat(np.gradient(ht, x_np, axis=1)),
             "dphi_scx_dx": flat(dphi_scx_dx),
             "dphi_scy_dy": flat(dphi_scy_dy),
             "dphi_scy_dy_prev": flat(dphi_scy_dy),
             "phi_scy": flat(fac["phi_scy"]),
             "shear_ramp": t(1.0),
             "textured": True,
+            "full_film": bool(getattr(cfg, "full_film", False)),
             "k": k,
         }
     else:
@@ -443,11 +473,14 @@ def _stack(cfg: Config, h, angle, device, angle_prev=None, shear_ramp0: float = 
             "dkyy_dy": field_y(dkyy),
             "dkyx_dy": field_y(dkxy),
             "ht": field_y(ht),
+            "dht_dx": t(np.zeros(xx.shape)).reshape(-1, 1),
             "dphi_scx_dx": t(np.zeros(xx.shape)).reshape(-1, 1),
             "dphi_scy_dy": field_y(dphi),
             "dphi_scy_dy_prev": field_y(dphi_prev),
+            "phi_scy": field_y(fac["phi_scy"]),
             "shear_ramp": t(float(shear_ramp0)),
             "textured": False,
+            "full_film": bool(getattr(cfg, "full_film", False)),
             "k": k,
         }
     # Periodic samples and the two axial boundaries.
@@ -474,11 +507,16 @@ def _losses(model, pack, cfg: Config, mu: float, eps: float, xi_scale: float = 1
     else:
         psi, theta, phi = model(x, y, eps)
         frac = None
-    res, res_target = residual(psi, theta, phi, x, y, fields, cfg.xi(mu) * xi_scale, eps,
+    xi_val = cfg.xi(mu) * xi_scale
+    res, res_target = residual(psi, theta, phi, x, y, fields, xi_val, eps,
                                frac_in=frac)
     # Soft focus on large residuals (theory §: A_ij with mean 1). Hard amax(R²)
     # once blew grad_norm to 1e8; clamp then renormalise so mean(focus)=1.
-    r2 = res ** 2
+    # Normalise by (6xi)^2 so L_pde is O(res_scaled^2), not O(1e5-1e9): at the
+    # raw scale the cube-root PDE term completely swamped the q_Y (and every
+    # other) constraint, which is why only the PDE loss appeared to act.
+    r_norm = res / (6.0 * xi_val)
+    r2 = r_norm ** 2
     mean_r2 = torch.mean(r2)
     focus = (r2.detach() / (mean_r2.detach() + 1.0e-12)).clamp(1.0, 5.0)
     focus = focus / torch.mean(focus).clamp_min(1.0e-12)
@@ -504,11 +542,54 @@ def _losses(model, pack, cfg: Config, mu: float, eps: float, xi_scale: float = 1
     # complementarity structure, so this is the ε-softening nudge, not the driver;
     # it always uses the derived Ψ and θ, never a raw head output.
     l_cav = torch.mean((psi * (1.0 - theta)) ** 2)
-    parts = {"pde": l_pde, "per": l_per, "bc": l_p, "theta": l_th, "cav": l_cav}
+    # q_Y conservation.  For the full-film equation (F=1) the residual's first
+    # integral IS the He S2 flux q_Y = -kyy psi_y + 6 xi phi_scy, so penalising
+    # its Y-variation is a consistent constraint on the same object.  For the
+    # F-Phi cavity equation the flux expression and the residual differ (F,
+    # Couette density, ramped shear); there we use the cumulative residual.
+    qy_weight = float(getattr(cfg, "qy_weight", 0.0))
+    l_qy = torch.zeros((), dtype=psi.dtype, device=psi.device)
+    if qy_weight > 0.0:
+        shape = pack["shape"]
+        ny = shape[0]
+        xi_val = cfg.xi(mu) * xi_scale
+        if fields.get("full_film", False):
+            psi_y_q = _grad(psi, y).reshape(shape)
+            q = (-fields["kyy"].reshape(shape) * psi_y_q
+                 + 6.0 * xi_val * fields["phi_scy"].reshape(shape))
+            if fields.get("textured", False):
+                psi_x_q = _grad(psi, x).reshape(shape)
+                q = q - fields["kxy"].reshape(shape) * psi_x_q
+            qm = q.mean(dim=1)
+            q_scale = torch.clamp(qm.abs().mean(), min=1.0e-3 * 6.0 * xi_val)
+            l_qy = torch.mean((qm - qm.mean()) ** 2) / (q_scale ** 2)
+        else:
+            rbar = res.reshape(shape).mean(dim=1)          # (ny,)
+            dy = 1.0 / max(ny - 1, 1)
+            Q = torch.zeros_like(rbar)
+            Q[1:] = torch.cumsum(0.5 * (rbar[1:] + rbar[:-1]) * dy, dim=0)
+            psi_y_q = _grad(psi, y).reshape(shape)
+            q0 = (-(fields["kyy"].reshape(shape)[0] * psi_y_q[0])
+                  + 6.0 * xi_val * fields["phi_scy"].reshape(shape)[0])
+            if fields.get("textured", False):
+                psi_x_q = _grad(psi, x).reshape(shape)
+                q0 = q0 - fields["kxy"].reshape(shape)[0] * psi_x_q[0]
+            q_scale = torch.clamp(q0.mean().abs(), min=1.0e-3 * 6.0 * xi_val)
+            l_qy = torch.mean(Q ** 2) / (q_scale ** 2)
+    parts = {"pde": l_pde, "per": l_per, "bc": l_p, "theta": l_th,
+             "cav": l_cav, "qy": l_qy}
     # ∂(L^{1/3})/∂θ = L^{-2/3}/3 · ∂L/∂θ. The factor is detached and floored:
     # at L = 0 the analytic factor is infinite, and the periodic loss is ~0 by
-    # construction of the Fourier features.
-    total = sum(_cube_root(v) for v in parts.values())
+    # construction of the Fourier features.  qy gets a fixed weight instead of
+    # the cube-root scaling (it is O(1) and must compete with the PDE term).
+    pde_weight = float(getattr(cfg, "pde_weight", 0.0))
+    if pde_weight > 0.0:
+        total = pde_weight * l_pde
+        total = total + sum(_cube_root(parts[name]) for name in ("per", "bc", "theta", "cav"))
+    else:
+        total = sum(_cube_root(parts[name]) for name in ("pde", "per", "bc", "theta", "cav"))
+    if qy_weight > 0.0:
+        total = total + qy_weight * l_qy
     # Track the *target* residual (ramp = 1), not the ramped one: during the opening
     # pass the equation is moving, so only the target is comparable step to step and
     # to the gate. res_target equals res exactly whenever the ramp is 1.
@@ -701,6 +782,7 @@ def train_inner(
                 "L_bc": float(parts["bc"]),
                 "L_theta": float(parts["theta"]),
                 "L_cav": float(parts["cav"]),
+                "L_qy": float(parts["qy"]),
                 "eps": float(eps),
                 "lr": float(lr),
                 "psi_max": psi_max,
@@ -729,6 +811,7 @@ def train_inner(
                 "L_bc": float(parts["bc"]),
                 "L_theta": float(parts["theta"]),
                 "L_cav": float(parts["cav"]),
+                "L_qy": float(parts["qy"]),
                 "eps": float(eps),
                 "lr": float(lr),
                 "psi_max": psi_max,

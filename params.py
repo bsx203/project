@@ -41,7 +41,11 @@ class Config:
     beta: float = 0.024                 # 1/K
     density: float = 890.0              # kg/m^3
     cp: float = 2000.0                  # J/(kg·K)
-    h_eff: float = 200.0                # W/(m^2·K)
+    h_eff: float = 200.0                # W/(m^2·K); kept for the old bulk-rise formula
+    # He S10 contact-zone temperature: T-T_ref = Q/(R_v ρ C_oil + 2πR L h_c).
+    # h_c is the heat transfer coefficient for the lubricant (W/(m^2·K)),
+    # confirmed = 200; it is NOT the shaft thermal conductivity.
+    h_c: float = 200.0                  # W/(m^2·K), He S10 heat transfer coefficient
     heat_length: float | None = 0.230          # m, L_h = 230 mm
 
     # Roughness. σ1 shaft, σ2 lip, matching He et al.
@@ -53,9 +57,13 @@ class Config:
     asperity_radius: float = 4.0e-6     # m
     friction: float = 0.2
 
-    # Lip rubber. The shaft is treated as rigid.
+    # Lip rubber and shaft. He's Table: E1=210 GPa, nu1=0.29 (shaft);
+    # E2=6.93 MPa, nu2=0.499 (lip). The shaft is much stiffer, so E* is
+    # lip-dominated, but the combined form is used for fidelity.
     young_lip: float = 6.93e6           # Pa
     nu_lip: float = 0.499
+    young_shaft: float = 210.0e9        # Pa, He Table E1
+    nu_shaft: float = 0.29              # He Table nu1
 
     # Discretisation
     n_x: int = 64
@@ -187,8 +195,8 @@ class Config:
     # Influence-coefficient calibration against He et al. (S1, S6-S9):
     #   normal: He log coefficient = 2× ours  → normal_scale = 2
     #   tangential: π²G/E* = 2.47 for ν=0.499 → tangential_scale = 2.47
-    normal_scale: float = 1.0
-    tangential_scale: float = 1.0
+    normal_scale: float = 2.0
+    tangential_scale: float = 2.47
     # He et al. (2025) convergence criteria: normal deformation h_def <= 0.01 mm
     # (step 3) and temperature error <= 1 C (step 4).  hdef_tol_m is in metres;
     # 0.01 mm = 1e-5 m = 10 sigma here (sigma = 1 um).
@@ -200,8 +208,13 @@ class Config:
     strict_stop: bool = False
     # Diagnostic He baseline: hold the texture angle at a fixed small tilt
     # (He's shear-deformation gradient is kappa ~ 0.006-0.03, not 0 and not 0.45).
-    # kappa_uniform is the constant du_t/dy; angle = theta0 - arctan(kappa).
+    # kappa_uniform is the constant du_t/dy; angle = theta0 + arctan(kappa).
     kappa_uniform: float | None = None
+    # "local" = pointwise du_t/dy; "effective" = contact-averaged slope
+    # (u_t(1)-u_t(0))/L applied as one texture angle.  He's u_t figure has a
+    # smooth 280->350 um rise whose effective slope is ~0.05; the pointwise
+    # max (~0.87 at the asperity peak) is a local edge value.
+    kappa_mode: str = "local"
     # max|R|/(6ξ). With the F-Φ reformulation and the multiscale Y basis the
     # X-uniform exact solution is representable, so the old 2e-2 floor (a pure
     # basis artefact) no longer applies and this tight value is meaningful again.
@@ -218,6 +231,15 @@ class Config:
     # full-film false solution through, whose q_Y varied by ~14x.  Angle
     # updates are gated on this; the film may still adjust while it trains.
     qy_spread_tol: float = 0.05
+    # Fixed weight for the q_Y-conservation loss (0 = off).  The loss is
+    # O(1) and must compete with the cube-root PDE term (~O(10-100)).
+    qy_weight: float = 0.0
+    # Full-film equation (F=1, psi=phi, theta=1): the He Fig. (b) branch.
+    full_film: bool = False
+    # Fixed weight on the (6xi)-normalised PDE loss.  The old raw-R^2
+    # cube-root form made the PDE term 10-1000x larger than every other
+    # loss; with pde_weight>0 the total is a balanced weighted sum.
+    pde_weight: float = 1.0
     inner_passes: int = 3              # extra training passes on the same frozen film
     # Fluid-side floor for H³ / Patir–Cheng only (GW still uses nominal H down to -2).
     # γ=1/3: φ_x=0 at H≈0.39, φ_fp=0 at H≈0.66. Floor at 0.75 keeps both positive
@@ -290,7 +312,11 @@ class Config:
 
     @property
     def young_star(self) -> float:
-        return self.young_lip / (1.0 - self.nu_lip ** 2)
+        # Combined modulus, He Table: 1/E* = (1-nu1^2)/E1 + (1-nu2^2)/E2.
+        return 1.0 / (
+            (1.0 - self.nu_shaft ** 2) / self.young_shaft
+            + (1.0 - self.nu_lip ** 2) / self.young_lip
+        )
 
     @property
     def shear_modulus(self) -> float:

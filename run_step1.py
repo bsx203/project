@@ -106,14 +106,33 @@ def tangential_update(cfg: Config, case: dict, h, angle, mu: float, dp_dx, pasp,
 
     Returns (ut_new, kappa_new, angle_new, kappa_err, pre_angle, delta_angle).
     The caller applies it only when kappa_err > cfg.kappa_tol.
+
+    kappa_mode="local"     : pointwise du_t/dy (the raw material-line slope)
+    kappa_mode="effective" : contact-averaged slope (u_t(1)-u_t(0))/L, applied
+                             as a single texture angle.  He's Fig. (b) u_t has
+                             a smooth 280->350 um rise with a small end drop;
+                             the effective slope (~0.05) is the angle-relevant
+                             quantity, while the pointwise max (~0.87 at the
+                             asperity peak) is a local edge value that produced
+                             the spurious 131 deg tilt.
     """
     tau_f, _ = lip_traction(cfg, h, angle, mu, dp_dx)
     tau_a = asperity_traction(cfg, pasp)
     ut_hat = case["ct"] @ (tau_f + tau_a)
     ut_new = ut_hat if cfg.omega_t >= 1.0 else (1.0 - cfg.omega_t) * ut + cfg.omega_t * ut_hat
-    kappa_hat = kappa_from_displacement(ut_hat, case["y"])
-    kappa_used = kappa_from_displacement(ut_new, case["y"])
-    kerr = float(np.max(np.abs(kappa_hat - kappa)))
+    y = case["y"]
+    mode = getattr(cfg, "kappa_mode", "local")
+    if mode == "effective":
+        def _eff(u):
+            return float((u[-1] - u[0]) / (y[-1] - y[0]))
+
+        kerr = abs(_eff(ut_hat) - float(np.mean(kappa)))
+        keff = _eff(ut_new)
+        kappa_used = np.full_like(y, keff)
+    else:
+        kappa_hat = kappa_from_displacement(ut_hat, y)
+        kappa_used = kappa_from_displacement(ut_new, y)
+        kerr = float(np.max(np.abs(kappa_hat - kappa)))
     pre_angle = angle.copy()
     angle_new = texture_angle(kappa_used, cfg.theta0)
     delta = angle_new - angle
@@ -121,7 +140,7 @@ def tangential_update(cfg: Config, case: dict, h, angle, mu: float, dp_dx, pasp,
     if cap > 0.0 and np.max(np.abs(delta)) > cap:
         delta = np.clip(delta, -cap, cap)
         angle_new = angle + delta
-        kappa_used = np.tan(cfg.theta0 - angle_new)
+        kappa_used = np.tan(angle_new - cfg.theta0)
     return ut_new, kappa_used, angle_new, kerr, pre_angle, delta
 
 
@@ -147,6 +166,48 @@ def textured_qy_spread(cfg, h_flow, angle, psi, mu: float) -> float:
     qy = -(kyy * cfg.aspect * dpsi_dy + kxy * dpsi_dx) + 6.0 * cfg.xi(mu) * fac["phi_scy"]
     qm = qy.mean(axis=1)
     return float((qm.max() - qm.min()) / max(abs(qm.mean()), 1.0e-30))
+
+
+
+def model_flux(cfg, model, h, angle, mu: float, device=None):
+    """q_Y from the MODEL's autograd flux (same object as L_qy).
+
+    The saved-field pumping_rate uses np.gradient of the sampled X-mean, which
+    disagrees with the model's autograd flux (diag4: model L_qy~1e-8 but the
+    saved q_spread=0.43).  Use the autograd flux for the q_spread gate and Q.
+    """
+    import torch
+    import pinn as _p
+
+    dev = device or next(model.parameters()).device
+    pack = _p._stack(cfg, h, angle, dev)
+    x, y, fields = pack["x"], pack["y"], pack["fields"]
+    shape = pack["shape"]
+    psi, theta, phi = model(x, y, cfg.eps_end)
+    psi_y = _p._grad(psi, y).reshape(shape)
+    psi_x = _p._grad(psi, x).reshape(shape)
+    kyy = fields["kyy"].reshape(shape)
+    kxy = fields["kxy"].reshape(shape)
+    scy = fields["phi_scy"].reshape(shape)
+    q = -(kyy * cfg.aspect * psi_y + kxy * psi_x) + 6.0 * cfg.xi(mu) * scy
+    qm = q.mean(dim=1).detach().cpu().numpy()
+    scale_p = cfg.sigma ** 3 * cfg.delta_p / (12.0 * mu)
+    scale_r = scale_p * cfg.periods
+    i_max = int(np.argmax(np.abs(qm)))
+    flow = {
+        "q_y": qm,
+        "q_period": qm * scale_p,
+        "q_period_y": qm * scale_p,
+        "q_period_oil": float(qm[0]) * scale_p,
+        "q_period_contact": float(qm[i_max]) * scale_p,
+        "q_ring": float(qm[0]) * scale_r,
+        "q_ring_oil": float(qm[0]) * scale_r,
+        "q_ring_mean": float(qm.mean()) * scale_r,
+        "q_ring_contact": float(qm[i_max]) * scale_r,
+        "q_contact_y": float(i_max / max(len(qm) - 1, 1)),
+    }
+    spread = float((qm.max() - qm.min()) / max(abs(qm.mean()), 1.0e-30))
+    return flow, spread
 
 def refresh_jfo_base(model, cfg, h, angle, mu: float, tag: str = "") -> None:
     """Anchor the F-Phi field on the cavitated JFO branch and reset its head.
@@ -237,6 +298,7 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
     front = getattr(cfg, "fluid_mode", "pinn") == "pinn-front"
     model = LipPINN(cfg.hidden, cfg.depth, front=front).double()
     model.set_bounds(cfg.phi_oil, cfg.phi_mud)
+    model.set_full_film(getattr(cfg, "full_film", False))
     if front and not getattr(cfg, "init_weights", ""):
         model.set_front_init(getattr(cfg, "front_y1", 0.20), getattr(cfg, "front_y2", 0.88),
                              getattr(cfg, "front_w", 0.05), 0.1)
@@ -284,7 +346,7 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
         kappa = np.full_like(h, float(kappa_uniform))
         ut = np.zeros_like(h)
         ut[1:] = np.cumsum(0.5 * (kappa[1:] + kappa[:-1]) * np.diff(case["y"]))
-        angle = cfg.theta0 - np.arctan(kappa)
+        angle = cfg.theta0 + np.arctan(kappa)
         print(f"[init] fixed kappa={kappa_uniform:g} -> angle {np.degrees(angle[0]):.3f} deg; "
               f"tangential feedback OFF", flush=True)
     elif getattr(cfg, "freeze_angle", False):
@@ -724,7 +786,10 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
         # Steady periodic continuity: the X-mean axial flux must be independent
         # of Y.  res<=2e-2 alone does not enforce this (6xi ~ 1e3 admits an O(1)
         # first-integral error), so log it and gate angle updates on it.
-        if getattr(cfg, "textured", False):
+        if getattr(cfg, "full_film", False):
+            _flow_m, _spread_m = model_flux(cfg, model, h_solved, angle, mu)
+            record["q_spread"] = _spread_m
+        elif getattr(cfg, "textured", False):
             record["q_spread"] = textured_qy_spread(cfg, h_flow, angle, psi, mu)
         else:
             flow_now = pumping_rate(cfg, h_solved, angle, mu, dpsi_dx, dpsi_dy)
@@ -988,8 +1053,11 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
                     # F-Φ pass never recovered.
                     shear_ramp = 0.0
                     reopen = True
-                    jfo_base_on = refresh_jfo_base(model, cfg, h, angle, mu,
-                                                    tag=f"film+angle outer {outer}")
+                    if getattr(cfg, "jfo_base", False):
+                        jfo_base_on = refresh_jfo_base(model, cfg, h, angle, mu,
+                                                       tag=f"film+angle outer {outer}")
+                    else:
+                        jfo_base_on = True
                     record["action"] = "film+angle"
                     record["kappa_err"] = kerr
                     record["d_angle"] = float(np.max(np.abs(dlt)))
@@ -1076,8 +1144,11 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
                 # source in over its 4000 steps.
                 angle_prev_full = pre_angle.copy()
                 shear_ramp = 0.0
-                jfo_base_on = refresh_jfo_base(model, cfg, h, angle, mu,
-                                                tag=f"angle outer {outer}")
+                if getattr(cfg, "jfo_base", False):
+                    jfo_base_on = refresh_jfo_base(model, cfg, h, angle, mu,
+                                                   tag=f"angle outer {outer}")
+                else:
+                    jfo_base_on = True
                 print(
                     f"[{outer:02d}] angle load={rel:.3e} |Δκ|={kappa_err:.3e} "
                     f"ω_t={cfg.omega_t:g} |Δθ|_∞={float(np.max(np.abs(delta))):.3e} "
@@ -1106,8 +1177,11 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
                     # ramps the new source in from the old angle (see pinn.residual).
                     shear_ramp = 0.0
                     reopen = True
-                    jfo_base_on = refresh_jfo_base(model, cfg, h, angle, mu,
-                                                   tag=f"angle outer {outer}")
+                    if getattr(cfg, "jfo_base", False):
+                        jfo_base_on = refresh_jfo_base(model, cfg, h, angle, mu,
+                                                       tag=f"angle outer {outer}")
+                    else:
+                        jfo_base_on = True
                     record["action"] = "angle"
                     record["d_angle"] = float(np.max(np.abs(dlt)))
                     print(
@@ -1121,7 +1195,10 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
                 kappa_hat = kappa_from_displacement(ut_hat, case["y"])
                 record["kappa_err"] = float(np.max(np.abs(kappa_hat - kappa)))
 
-        flow = pumping_rate(cfg, h_solved, angle, mu, dpsi_dx, dpsi_dy)
+        if getattr(cfg, "full_film", False):
+            flow, _ = model_flux(cfg, model, h_solved, angle, mu)
+        else:
+            flow = pumping_rate(cfg, h_solved, angle, mu, dpsi_dx, dpsi_dy)
         q_y = flow["q_y"]
         torque = friction_torque(cfg, tau_f + tau_a, case["y"])
         q_ring = flow["q_ring"]
@@ -1252,7 +1329,10 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
         dp_dx2 = dpsi_dx2 * cfg.delta_p / cfg.length_x
         tau_f, _ = lip_traction(cfg, h_solved, angle, mu, dp_dx2)
         tau_a = asperity_traction(cfg, pasp)
-        flow = pumping_rate(cfg, h_solved, angle, mu, dpsi_dx2, dpsi_dy2)
+        if getattr(cfg, "full_film", False):
+            flow, _ = model_flux(cfg, model, h_solved, angle, mu)
+        else:
+            flow = pumping_rate(cfg, h_solved, angle, mu, dpsi_dx2, dpsi_dy2)
         q_y = flow["q_y"]
         q_ring = flow["q_ring"]
         torque = friction_torque(cfg, tau_f + tau_a, case["y"])
@@ -1300,7 +1380,7 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
         if flow is not None and "q_ring_mean" in flow:
             payload["q_ring_mean"] = np.array(flow["q_ring_mean"])
             payload["q_ring_contact"] = np.array(flow["q_ring_contact"])
-            payload["q_period_y"] = np.asarray(flow["q_period"])
+            payload["q_period_y"] = np.asarray(flow.get("q_period", flow.get("q_period_y", q_y)))
     if temperature is not None:
         payload["temperature"] = np.array(temperature)
     if mu_target is not None:
@@ -1370,12 +1450,18 @@ def build_config(args) -> Config:
     cfg.applied_tol = getattr(args, "applied_tol", 2.0e-3)
     cfg.update_angle_every = getattr(args, "update_angle_every", True)
     cfg.kappa_tol = getattr(args, "kappa_tol", cfg.kappa_tol)
+    cfg.kappa_mode = getattr(args, "kappa_mode", cfg.kappa_mode)
     cfg.mu_relax = getattr(args, "mu_relax", cfg.mu_relax)
     cfg.mu_min = getattr(args, "mu_min", cfg.mu_min)
     cfg.mu_tol = getattr(args, "mu_tol", cfg.mu_tol)
     cfg.thermal_max = getattr(args, "thermal_max", cfg.thermal_max)
     cfg.qy_spread_tol = getattr(args, "qy_spread_tol", cfg.qy_spread_tol)
-    cfg.open_steps = getattr(args, "open_steps", cfg.open_steps)
+    cfg.qy_weight = getattr(args, "qy_weight", cfg.qy_weight)
+    cfg.full_film = getattr(args, "full_film", False)
+    cfg.pde_weight = getattr(args, "pde_weight", cfg.pde_weight)
+    cfg.h_c = getattr(args, "h_c", cfg.h_c)
+    if getattr(args, "open_steps", None) is not None:
+        cfg.open_steps = args.open_steps
     cfg.textured = getattr(args, "textured", False)
     cfg.texture_depth_um = getattr(args, "texture_depth_um", 0.8)
     cfg.texture_duty = getattr(args, "texture_duty", 0.3)
@@ -1411,6 +1497,9 @@ def main():
     parser.add_argument("--angle-step-max", type=float, default=0.5, help="cap on |Δθ| per outer step in radians; must not clamp the injected κ_eq ≈ 0.17")
     parser.add_argument("--press-tol", type=float, default=1.0e-2, help="‖ΔΨ‖_∞ outer gate, as a fraction of the Dirichlet span (Ψ ~ O(1))")
     parser.add_argument("--qy-spread-tol", type=float, default=0.05, help="max (max q_Y - min q_Y)/|mean q_Y| allowed before another angle update")
+    parser.add_argument("--qy-weight", type=float, default=0.0, help="fixed weight for the q_Y-conservation loss (0 = off)")
+    parser.add_argument("--full-film", action="store_true", help="solve the full-film equation (F=1, psi=phi, theta=1; He Fig. b)")
+    parser.add_argument("--pde-weight", type=float, default=1.0, help="fixed weight on the (6xi)-normalised PDE loss; <=0 restores the old cube-root sum")
     parser.add_argument("--open-steps", type=int, default=None, help="steps in the post-tilt opening pass (default: cfg.open_steps=4000)")
     parser.add_argument("--textured", action="store_true", help="use the 2-D textured flow-field branch (h + groove)")
     parser.add_argument("--texture-depth-um", type=float, default=0.8)
@@ -1443,12 +1532,13 @@ def main():
                         help="fixed He-level tilt: constant kappa=du_t/dy, angle=90-arctan(kappa), no feedback")
     parser.add_argument("--front-flooded", dest="front_flooded", action="store_true", default=False,
                         help="diagnostic He baseline: reset the front heads to a nearly full film (C~0)")
-    parser.add_argument("--normal-scale", type=float, default=1.0,
+    parser.add_argument("--normal-scale", type=float, default=2.0,
                         help="calibration of the normal influence matrix (He S6 log coefficient is 2x ours)")
-    parser.add_argument("--tangential-scale", type=float, default=1.0,
+    parser.add_argument("--tangential-scale", type=float, default=2.47,
                         help="calibration of the tangential influence matrix (He S7 ratio is pi^2 G/E* ~ 2.47)")
     parser.add_argument("--hdef-tol-mm", type=float, default=0.01,
                         help="He step (3) normal-deformation convergence: h_def <= 0.01 mm")
+    parser.add_argument("--h-c", type=float, default=200.0, help="He S10 heat transfer coefficient for the lubricant, W/(m^2*K)")
     parser.add_argument("--temp-tol-c", type=float, default=1.0,
                         help="He step (4) temperature convergence: dT <= 1 C")
     parser.add_argument("--strict-stop", action="store_true", default=False,
@@ -1464,6 +1554,8 @@ def main():
                         help="applied β·ΔH stop tolerance; load + applied step is the real convergence test")
     parser.add_argument("--kappa-tol", type=float, default=0.05,
                         help="kappa error threshold to apply an angle update (lower = continuous evolution)")
+    parser.add_argument("--kappa-mode", choices=["local", "effective"], default="local",
+                        help="local = pointwise du_t/dy; effective = contact-averaged slope (He u_t figure)")
     parser.add_argument("--front-pass-res", type=float, default=2.0e-3,
                         help="pass-level early-stop for pinn-front (outer gate is --front-stop-res)")
     parser.add_argument("--dh-tol", type=float, default=0.05,

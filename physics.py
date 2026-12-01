@@ -402,8 +402,14 @@ def kappa_from_displacement(ut: np.ndarray, y: np.ndarray) -> np.ndarray:
 
 
 def texture_angle(kappa: np.ndarray, theta0: float) -> np.ndarray:
-    """Material line at θ0 = π/2: θ = π/2 − arctan(κ)."""
-    return theta0 - np.arctan(kappa)
+    """Material line at theta0=pi/2: theta = pi/2 + arctan(kappa).
+
+    Sign convention fixed against He Fig. 9/12: with kappa>0 the texture must
+    pump toward the mud side (phi_scy>0) and produce the positive P_f peak of
+    He Fig. (b).  The previous theta0 - arctan(kappa) drove the pumping toward
+    the oil side, giving a negative pressure / spurious cavity.
+    """
+    return theta0 + np.arctan(kappa)
 
 
 def pumping_rate(cfg: Config, h, angle, mu: float, dpsi_dx, dpsi_dy, y_is_nodes: bool = True) -> dict:
@@ -465,8 +471,20 @@ def friction_torque(cfg: Config, tau: np.ndarray, y: np.ndarray) -> float:
 
 
 def temperature_rise(cfg: Config, heat_power: float, volume_flow: float) -> float | None:
-    """Bulk rise from the global balance. Returns None until L_h is set."""
+    """He S10 contact-zone rise.
+
+    T - T_ref = Q / (R_v rho C_oil + 2 pi R L h_c)
+
+    `heat_power` is Q (W), `volume_flow` is R_v (m^3/s, the reverse-pumping /
+    leakage rate), and h_c is the **heat transfer coefficient for the
+    lubricant** (W/(m^2*K)); confirmed h_c = 200, not the shaft conductivity.
+    Returns None until L is set.
+    """
     if cfg.heat_length is None:
         return None
-    sink = 2.0 * np.pi * cfg.radius * cfg.heat_length * cfg.h_eff + cfg.density * abs(volume_flow) * cfg.cp
+    h_c = float(getattr(cfg, "h_c", getattr(cfg, "h_eff", 200.0)))
+    sink = (
+        cfg.density * abs(volume_flow) * cfg.cp
+        + 2.0 * np.pi * cfg.radius * cfg.heat_length * h_c
+    )
     return heat_power / sink
