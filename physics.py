@@ -36,6 +36,9 @@ _PHI_X_TRANSVERSE = {
     1.0 / 9.0: (1.48, 0.42),
     1.0 / 6.0: (1.38, 0.42),
     1.0 / 3.0: (1.18, 0.42),
+    # Standard Patir–Cheng isotropic row.  The supplied theory doc's Table 1
+    # prints (1.18, 0.42) for γ=1 too (a duplicate of the γ=1/3 row); this row
+    # is NOT used by the current γ=1/3 model.  Change only with an explicit call.
     1.0: (0.90, 0.56),
 }
 # φ_x = 1 + C H^(−r), γ > 1.
@@ -189,7 +192,8 @@ def rotate_flow(h, angle, gamma: float, sigma1: float, sigma2: float):
     γ < 1 fits already live in). The rotation formulas of document §4 are then
     applied about the deviation dα = a − π/2; using the absolute a on top of a
     γ < 1 frame would turn the axial texture into a circumferential one.
-    The rough lip is surface 2, so φ_s = −φ_sc(lip) when the shaft is smooth.
+    The shaft is smooth/rigid (σ1=0), so only the lip's single-surface
+    φ_sc is used; no two-surface φ_s combination is applied.
     """
     h = np.asarray(h, dtype=float)
     dalpha = np.asarray(angle, dtype=float) - 0.5 * np.pi
@@ -201,20 +205,19 @@ def rotate_flow(h, angle, gamma: float, sigma1: float, sigma2: float):
     phi_xx = c2 * px + s2 * py
     phi_yy = s2 * px + c2 * py
     phi_xy = sc * (px - py)
-    sigma = np.sqrt(sigma1 ** 2 + sigma2 ** 2)
-    vr1 = 0.0 if sigma == 0.0 else (sigma1 / sigma) ** 2
-    vr2 = 1.0 - vr1
-    sign = vr1 - vr2
-    scx = sign * phi_sc_single(h, gamma)
-    scy = sign * phi_sc_single(h, 1.0 / gamma)
+    # SINGLE rough surface: the shaft is smooth/rigid (σ1=0); only the lip's
+    # single-surface φ_sc is needed.  He S1 uses φ_scx/φ_scy directly.  The
+    # two-surface combination φ_s = Vr1 φ1 − Vr2 φ2 does NOT apply here; the
+    # old sign = vr1−vr2 = −1 added an unjustified minus to the single-surface
+    # factor and made φ_scy, q_Y and Q negative.
+    scx = phi_sc_single(h, gamma)          # (φ_sc)_{a=90}, single surface
+    scy = phi_sc_single(h, 1.0 / gamma)    # (φ_sc)_{a=0}, single surface
     phi_scx = c2 * scx + s2 * scy
-    # Lo's orientation formula: φ_s,c,y = sin a cos a [(φ_sc)_{θ=90} − (φ_sc)_{θ=0}].
-    # Here sc = sin(dα)cos(dα) = −sin a cos a, so the formula is
-    # sc·(scx − scy).  The previous sc·(scy − scx) was the opposite sign: with
-    # u_t increasing in y (κ>0, a<90) it drove the shear pumping toward the oil
-    # side and forced a negative pressure, contradicting He Fig. (b) (positive
-    # P_f peak toward the mud side).  Sign fixed against that figure.
-    phi_scy = sc * (scx - scy)
+    # Document/Lo rotation formula:
+    #   φ_scy = sin a cos a [(φ_sc)_{a=90} − (φ_sc)_{a=0}]
+    # With sc = sin(dα)cos(dα) = −sin a cos a, the code form is sc*(scy−scx).
+    # At κ>0 this is positive, so q_Y and He S2's reverse-pumping Q are positive.
+    phi_scy = sc * (scy - scx)
     return {
         "phi_xx": phi_xx,
         "phi_yy": phi_yy,
@@ -404,8 +407,12 @@ def load_ratio(pf: np.ndarray, pasp: np.ndarray, psc: np.ndarray, y: np.ndarray)
 
 
 def lip_traction(cfg: Config, h, angle, mu: float, dp_dx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Fluid and asperity traction on the lip, Pa.
+    """Fluid and asperity traction on the lip, Pa, along +x.
 
+    +x is the fixed circumferential sliding direction (U_s=+3 m/s, U_l=0).
+    This is the traction ON the lip, not the shaft reaction (-x): using the
+    shaft reaction would flip u_t, kappa and the texture angle.  The φ_fpp
+    term is +（h/2）φ_fpp ∂p_f/∂x, matching He S3 and the corrected §7.21.
     φ_f and φ_fp are evaluated at the frozen Peklenik number γ = 1/3.
     The derivation does not rotate the shear-stress factors. φ_fs,lip is the
     positive single-surface factor, and (S3) subtracts it.
@@ -447,8 +454,8 @@ def pumping_rate(cfg: Config, h, angle, mu: float, dpsi_dx, dpsi_dy, y_is_nodes:
 
         q_Y = −H³ [φ_yx ∂Ψ/∂X + φ_yy K ∂Ψ/∂Y] + 6ξ φ_scy
 
-    Positive q_Y is He's positive value (the reverse-pumping convention used in
-    their Fig. 9c/12); the raw +Y (oil -> mud) flux is −q_Y.
+    Q_y is the integral of this q_Y exactly as printed in He S2 (they call it
+    the reverse pumping rate); the code applies no extra sign.
 
     Q_period = σ³ Δp / (12μ) ∫ q_Y dX
     Q_ring = Q_period · 2πR / Lx

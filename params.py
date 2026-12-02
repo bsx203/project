@@ -56,6 +56,10 @@ class Config:
     lambda_x: float = 1.667e-6
     lambda_y: float = 5.0e-6
     theta0: float = 1.5707963267948966  # = a0, π/2: initial axial texture angle
+    # 1e12 per the project source (user-verified); the old 1e11 extraction
+    # makes initial_gap return H0<0 at 137/240 nodes, while 1e12 gives 0.
+    # eta is not identifiable from load alone: p_asp is pinned by psc-p_f, so
+    # eta only shifts which H realizes that pressure (larger eta -> larger H).
     eta: float = 1.0e12                 # 1/m^2
     asperity_radius: float = 4.0e-6     # m
     friction: float = 0.2
@@ -198,6 +202,7 @@ class Config:
     # Influence-coefficient calibration against He et al. (S1, S6-S9):
     #   normal: He log coefficient = 2× ours  → normal_scale = 2
     #   tangential: π²G/E* = 2.47 for ν=0.499 → tangential_scale = 2.47
+    # 2026-12-01 decision: keep 2.47 (He S7), not the pure anti-plane 1/(πG).
     normal_scale: float = 2.0
     tangential_scale: float = 2.47
     # He et al. (2025) convergence criteria: normal deformation h_def <= 0.01 mm
@@ -243,6 +248,29 @@ class Config:
     # cube-root form made the PDE term 10-1000x larger than every other
     # loss; with pde_weight>0 the total is a balanced weighted sum.
     pde_weight: float = 1.0
+    # Loss-balance mode (Rom 2023, Tribol. Int. 179:108141, §4.4.4):
+    #   "cube" = legacy ∂(L^{1/3}) scaling of per/bc/theta/cav;
+    #   "rom"  = at each train_inner pass start, set fixed weights so each
+    #            auxiliary term equals the raw L_pde (pde_weight then scales
+    #            only the PDE term; qy keeps its qy_weight relative priority).
+    #            Weights stay fixed for the pass, which is Rom's phase-wise
+    #            reset, not a per-step moving weight.
+    loss_balance: str = "cube"
+    balance_w_min: float = 1.0e-8
+    balance_w_max: float = 1.0e8
+    # A term already this small relative to L_pde is numerically satisfied;
+    # keep unit weight instead of amplifying noise with a huge 1/L_j.
+    balance_floor_ratio: float = 1.0e-6
+    # Rom (2023) §4.4.3-style collocation refinement, applied at the end of a
+    # train_inner pass: mark base-grid points with psi > c_p*max(psi) or
+    # |grad theta| > c_grad*max|grad theta|, add 8 half-spacing neighbours.
+    # qy/per/bc keep the structured base grid; only the PDE/cavity points grow.
+    adaptive_colloc: bool = False
+    colloc_c_p: float = 0.9
+    colloc_c_grad: float = 0.01
+    colloc_max_rounds: int = 2
+    colloc_max_points: int = 60000
+    colloc_min_steps: int = 1000
     inner_passes: int = 3              # extra training passes on the same frozen film
     # Fluid-side floor for H³ / Patir–Cheng only (GW still uses nominal H down to -2).
     # γ=1/3: φ_x=0 at H≈0.39, φ_fp=0 at H≈0.66. Floor at 0.75 keeps both positive

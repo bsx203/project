@@ -66,7 +66,7 @@ def test_rotation_matches_documented_tensor_formulas():
     cfg = Config()
     h = np.array([1.2, 2.0, 2.6])
     sigma = math.sqrt(cfg.sigma1 ** 2 + cfg.sigma2 ** 2)
-    weight = (cfg.sigma1 ** 2 - cfg.sigma2 ** 2) / sigma ** 2
+    weight = 1.0  # single rough surface: use φ_sc(lip) directly, no φ_s combination
     # θ = 90° is this run's axial texture (Peklenik γ); θ = 0° is the transverse one.
     px0 = phi_x(h, 1.0 / cfg.gamma)
     px90 = phi_x(h, cfg.gamma)
@@ -82,9 +82,7 @@ def test_rotation_matches_documented_tensor_formulas():
             "phi_yy": c2 * px90 + s2 * px0,
             "phi_xy": sc * (px0 - px90),
             "phi_scx": c2 * sc0 + s2 * sc90,
-            # sign fixed against He Fig. (b): kappa>0 (a<90) must pump
-            # toward the mud side; Lo's bracket is sc*(sc0-sc90) here.
-            "phi_scy": sc * (sc0 - sc90),
+            "phi_scy": sc * (sc90 - sc0),
         }
         for key, want in expect.items():
             assert np.allclose(fac[key], want, atol=1.0e-12), (deg, key)
@@ -331,6 +329,57 @@ def test_shear_source_continuation_removes_the_tilt_jump():
     # degenerate), and the ramp is monotone in between.
     assert np.abs(d_new - d_prev).max() > 1e-3
     assert np.allclose(field(0.5), 0.5 * (d_prev + d_new), atol=1e-12)
+
+
+def test_rom_loss_balancing_equalizes_terms():
+    """Rom (2023) §4.4.4: weights make each auxiliary term equal the PDE term."""
+    import torch
+    from pinn import balance_loss_weights
+
+    parts = {
+        "pde": torch.tensor(2.0),
+        "per": torch.tensor(0.5),
+        "bc": torch.tensor(1.0e-4),
+        "theta": torch.tensor(4.0),
+        "cav": torch.tensor(0.0),
+        "qy": torch.tensor(0.25),
+    }
+    w = balance_loss_weights(parts, qy_weight=10.0)
+    assert np.isclose(w["per"] * 0.5, 2.0)
+    assert np.isclose(w["bc"] * 1.0e-4, 2.0)
+    assert np.isclose(w["theta"] * 4.0, 2.0)
+    assert w["cav"] == 1.0  # structurally zero at phase start -> keep active
+    assert np.isclose(w["qy"] * 0.25, 20.0)
+
+
+def test_adaptive_collocation_augments_base_pack():
+    import torch
+    from pinn import LipPINN, _stack, _augment_pack, refine_collocation
+
+    cfg = Config()
+    cfg.n_x, cfg.n_y = 8, 17
+    y = np.linspace(0.0, 1.0, cfg.n_y)
+    h = 2.0 + 0.5 * np.cos(np.pi * y)
+    angle = np.full(cfg.n_y, np.radians(88.0))
+    pack = _stack(cfg, h, angle, "cpu", shear_ramp0=1.0)
+    n_base = pack["x"].shape[0]
+    extra = np.array([[0.5, 0.5], [0.25, 0.75]], dtype=float)
+    aug = _augment_pack(pack, extra, cfg)
+    assert aug["x"].shape[0] == n_base + 2
+    assert aug["n_base"] == n_base
+    assert aug["fields"]["kyy"].shape[0] == n_base + 2
+    # First rows stay the base grid; extra rows are appended.
+    assert np.allclose(aug["x"][:n_base].detach().numpy(), pack["x"].detach().numpy())
+
+    model = LipPINN(16, 2).double()
+    with torch.no_grad():
+        model.head.weight.normal_(0.0, 0.01)
+        model.head.bias.normal_(0.0, 0.01)
+    refined = refine_collocation(model, cfg, pack, 1.0e-3, extra)
+    assert refined.ndim == 2 and refined.shape[1] == 2
+    assert np.all(refined[:, 0] >= 0.0) and np.all(refined[:, 0] < 1.0)
+    assert np.all(refined[:, 1] >= 0.0) and np.all(refined[:, 1] <= 1.0)
+    assert len(refined) >= len(extra)
 
 
 if __name__ == "__main__":

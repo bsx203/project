@@ -304,7 +304,26 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
                              getattr(cfg, "front_w", 0.05), 0.1)
     if getattr(cfg, "init_weights", ""):
         sd = torch.load(cfg.init_weights, map_location="cpu")
-        model.load_state_dict(sd)
+        try:
+            model.load_state_dict(sd)
+        except RuntimeError:
+            # Architecture migration: x is now a raw coordinate (plain MLP),
+            # while old checkpoints stored 12 integer-Fourier x columns before
+            # the 33 Y-feature columns.  Keep the learned Y columns, zero the
+            # new raw-x column (the old sin/cos x features average to zero over
+            # a period), and leave every other layer untouched.
+            w_old = sd.get("body.0.weight")
+            w_new = model.body[0].weight.detach().clone()
+            if (w_old is None or w_old.shape[0] != w_new.shape[0]
+                    or w_old.shape[1] < w_new.shape[1] - 1):
+                raise
+            n_y = w_new.shape[1] - 1
+            w_new[:, 1:] = w_old[:, -n_y:]
+            w_new[:, 0] = 0.0
+            sd["body.0.weight"] = w_new
+            model.load_state_dict(sd)
+            print(f"[init] migrated x-Fourier -> raw-x: kept {n_y} Y columns, x column zero",
+                  flush=True)
         print(f"[init] weights from {cfg.init_weights}", flush=True)
     if front and getattr(cfg, "front_flooded", False):
         # He-baseline diagnostic: start from a (nearly) full film instead of the
@@ -1042,7 +1061,7 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
                 ut_n, kappa_n, angle_n, kerr, pre_a, dlt = tangential_update(
                     cfg, case, h, angle, mu, dp_dx, pasp, ut, kappa
                 )
-                if kerr > cfg.kappa_tol and (not jfo_base_on or record.get("q_spread", 1.0) <= cfg.qy_spread_tol):
+                if kerr > cfg.kappa_tol and record.get("q_spread", 1.0) <= cfg.qy_spread_tol:
                     ut, kappa, angle = ut_n, kappa_n, angle_n
                     angle_prev_full = pre_a
                     # The angle just changed by a finite amount: the new shear
@@ -1128,7 +1147,7 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
             record["kappa_err"] = kappa_err
             pre_angle = angle.copy()
             angle_new = texture_angle(kappa_used, cfg.theta0)
-            if kappa_err > cfg.kappa_tol and (not jfo_base_on or record.get("q_spread", 1.0) <= cfg.qy_spread_tol):
+            if kappa_err > cfg.kappa_tol and record.get("q_spread", 1.0) <= cfg.qy_spread_tol:
                 delta = angle_new - angle
                 cap = cfg.angle_step_max
                 if cap > 0.0 and np.max(np.abs(delta)) > cap:
@@ -1170,7 +1189,7 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
                     cfg, case, h, angle, mu, dp_dx, pasp, ut, kappa
                 )
                 record["kappa_err"] = kerr
-                if kerr > cfg.kappa_tol and (not jfo_base_on or record.get("q_spread", 1.0) <= cfg.qy_spread_tol):
+                if kerr > cfg.kappa_tol and record.get("q_spread", 1.0) <= cfg.qy_spread_tol:
                     ut, kappa, angle = ut_n, kappa_n, angle_n
                     angle_prev_full = pre_a
                     # Reset the shear-source continuation: the next opening pass
@@ -1461,6 +1480,18 @@ def build_config(args) -> Config:
     cfg.qy_weight = getattr(args, "qy_weight", cfg.qy_weight)
     cfg.full_film = getattr(args, "full_film", False)
     cfg.pde_weight = getattr(args, "pde_weight", cfg.pde_weight)
+    if getattr(args, "res_tol", None) is not None:
+        cfg.res_tol = float(args.res_tol)
+    cfg.loss_balance = getattr(args, "loss_balance", cfg.loss_balance) or cfg.loss_balance
+    cfg.balance_w_min = getattr(args, "balance_w_min", cfg.balance_w_min)
+    cfg.balance_w_max = getattr(args, "balance_w_max", cfg.balance_w_max)
+    cfg.balance_floor_ratio = getattr(args, "balance_floor_ratio", cfg.balance_floor_ratio)
+    cfg.adaptive_colloc = getattr(args, "adaptive_colloc", cfg.adaptive_colloc)
+    cfg.colloc_c_p = getattr(args, "colloc_c_p", cfg.colloc_c_p)
+    cfg.colloc_c_grad = getattr(args, "colloc_c_grad", cfg.colloc_c_grad)
+    cfg.colloc_max_rounds = getattr(args, "colloc_max_rounds", cfg.colloc_max_rounds)
+    cfg.colloc_max_points = getattr(args, "colloc_max_points", cfg.colloc_max_points)
+    cfg.colloc_min_steps = getattr(args, "colloc_min_steps", cfg.colloc_min_steps)
     cfg.h_c = getattr(args, "h_c", cfg.h_c)
     if getattr(args, "open_steps", None) is not None:
         cfg.open_steps = args.open_steps
@@ -1502,6 +1533,19 @@ def main():
     parser.add_argument("--qy-weight", type=float, default=0.0, help="fixed weight for the q_Y-conservation loss (0 = off)")
     parser.add_argument("--full-film", action="store_true", help="solve the full-film equation (F=1, psi=phi, theta=1; He Fig. b)")
     parser.add_argument("--pde-weight", type=float, default=1.0, help="fixed weight on the (6xi)-normalised PDE loss; <=0 restores the old cube-root sum")
+    parser.add_argument("--res-tol", type=float, default=None, help="override cfg.res_tol (use a tiny value to force a smoke pass to train)")
+    parser.add_argument("--loss-balance", choices=["cube", "rom"], default=None,
+                        help="cube = legacy L^(1/3) scaling; rom = phase-fixed magnitude balancing per Rom (2023) §4.4.4")
+    parser.add_argument("--balance-w-min", type=float, default=1.0e-8)
+    parser.add_argument("--balance-w-max", type=float, default=1.0e8)
+    parser.add_argument("--balance-floor-ratio", type=float, default=1.0e-6)
+    parser.add_argument("--adaptive-colloc", action="store_true", default=False,
+                        help="Rom (2023) phase-wise collocation refinement around high p / high |grad theta|")
+    parser.add_argument("--colloc-c-p", type=float, default=0.9)
+    parser.add_argument("--colloc-c-grad", type=float, default=0.01)
+    parser.add_argument("--colloc-max-rounds", type=int, default=2)
+    parser.add_argument("--colloc-max-points", type=int, default=60000)
+    parser.add_argument("--colloc-min-steps", type=int, default=1000)
     parser.add_argument("--open-steps", type=int, default=None, help="steps in the post-tilt opening pass (default: cfg.open_steps=4000)")
     parser.add_argument("--textured", action="store_true", help="use the 2-D textured flow-field branch (h + groove)")
     parser.add_argument("--texture-depth-um", type=float, default=0.8)

@@ -38,7 +38,10 @@ pinned Ψ to the Dirichlet lift (Ψ ∈ [0.85, 1.11], 1−θ ≤ 1.5e-3).
 The X direction is kept for structure but carries no physics at this operating
 point: every coefficient depends on Y alone and the X-periodic source is
 X-independent, so the exact solution is X-uniform and any X ripple the network
-produces is spurious. The Y features therefore carry the real resolution.
+produces is spurious. X is therefore fed as a raw coordinate to the plain MLP;
+its periodicity is enforced softly by L_per (value, first derivative and theta
+at X=0 vs X=1), as in the document. Y still uses the Fourier basis, which
+carries the real resolution.
 """
 
 from __future__ import annotations
@@ -53,7 +56,10 @@ from params import Config
 from physics import average_gap, ellipse_angle_gamma, fluid_gap, rotate_flow
 
 
-FREQS = (1, 2, 3, 6, 10, 16)
+# X is fed as a plain coordinate, not as integer Fourier features: the hard
+# x-periodicity of sin/cos(2πnx) made L_per redundant (~1e-34) and hid whether
+# the document's soft periodic constraint actually holds.  The network body is
+# a plain tanh MLP; L_per now carries the x-periodicity (value, ∂X, theta).
 # Y carries all the resolution. The Y basis is chosen to *vanish at both axial
 # ends*: sin(2πn y) and 1 − cos(2πn y) are zero at y = 0 and y = 1, so the
 # Dirichlet lift survives the Φ = lift + Y(1−Y)·raw construction and the cavity
@@ -70,7 +76,7 @@ class LipPINN(nn.Module):
         super().__init__()
         self.front = bool(front)
         self.w_min = 0.01
-        width_in = 2 * len(FREQS) + Y_WIDTH
+        width_in = 1 + Y_WIDTH  # raw x + Y Fourier basis + y
         layers: list[nn.Module] = []
         d_in = width_in
         for _ in range(depth):
@@ -207,10 +213,9 @@ class LipPINN(nn.Module):
         nn.init.zeros_(self.head.bias)
 
     def features(self, x, y):
-        parts = []
-        for n in FREQS:
-            parts.append(torch.sin(2.0 * math.pi * n * x))
-            parts.append(torch.cos(2.0 * math.pi * n * x))
+        # Raw x: the body is a plain MLP in x; x-periodicity is a soft loss
+        # (L_per: value + first derivative + theta), per the document.
+        parts = [x]
         for n in YFREQS:
             parts.append(torch.sin(2.0 * math.pi * n * y))
             parts.append(1.0 - torch.cos(2.0 * math.pi * n * y))
@@ -508,8 +513,163 @@ def _stack(cfg: Config, h, angle, device, angle_prev=None, shear_ramp0: float = 
     }
 
 
-def _losses(model, pack, cfg: Config, mu: float, eps: float, xi_scale: float = 1.0):
+def _augment_pack(pack, extra_xy, cfg: Config):
+    """Append extra PDE collocation points to a non-textured pack.
+
+    The structured base points stay *first*, so _losses can use the first
+    `n_base` rows for the qy flux and for the convergence residual while the
+    PDE/cavity losses use all rows.  Coefficients depend on y only in the
+    non-textured branch; they are re-interpolated at the extra y values from
+    the base profiles.  Textured (2-D) packs are left unchanged.
+    """
+    if extra_xy is None or len(extra_xy) == 0:
+        return pack
+    if pack["fields"].get("textured", False):
+        return pack
+    ny, nx = pack["shape"]
+    base_n = ny * nx
+    if pack["x"].shape[0] != base_n:
+        return pack
+    x_base = pack["x"].detach().cpu().numpy().reshape(ny, nx)
+    y_base = pack["y"].detach().cpu().numpy().reshape(ny, nx)
+    x_nodes = x_base[0, :]
+    y_nodes = y_base[:, 0]
+    extra = np.asarray(extra_xy, dtype=float).reshape(-1, 2)
+    # Deduplicate and keep points strictly inside the normalized domain.
+    uniq = {}
+    for xv, yv in extra:
+        xv = float(xv) % 1.0
+        yv = float(np.clip(yv, 0.0, 1.0))
+        uniq[(round(xv, 12), round(yv, 12))] = (xv, yv)
+    pts = np.array(sorted(uniq.values()), dtype=float)
+    if len(pts) == 0:
+        return pack
+    dev = pack["x"].device
+    dt = pack["x"].dtype
+    x_extra = torch.tensor(pts[:, 0], dtype=dt, device=dev).reshape(-1, 1).requires_grad_(True)
+    y_extra = torch.tensor(pts[:, 1], dtype=dt, device=dev).reshape(-1, 1).requires_grad_(True)
+    new_fields = {}
+    for key, val in pack["fields"].items():
+        if torch.is_tensor(val) and val.ndim >= 1 and val.shape[0] == base_n:
+            prof = val.detach().cpu().numpy().reshape(ny, nx)[:, 0]
+            vals = np.interp(pts[:, 1], y_nodes, prof)
+            extra_vals = torch.tensor(vals, dtype=val.dtype, device=val.device).reshape(-1, 1)
+            new_fields[key] = torch.cat([val, extra_vals], dim=0)
+        else:
+            new_fields[key] = val
+    out = dict(pack)
+    out["x"] = torch.cat([pack["x"], x_extra], dim=0)
+    out["y"] = torch.cat([pack["y"], y_extra], dim=0)
+    out["fields"] = new_fields
+    out["n_base"] = base_n
+    return out
+
+
+def refine_collocation(model, cfg: Config, pack, eps: float, extra_xy=None):
+    """Rom (2023) §4.4.3 refinement on the structured base grid.
+
+    Marks points with psi > c_p*max(psi) or |grad theta| > c_grad*max|grad
+    theta|, then adds the 8 half-spacing neighbours (2 horizontal, 2 vertical,
+    4 diagonal), wrapping x periodically and clipping y to [0,1].  Existing
+    extra points are preserved and deduplicated.  Textured packs are skipped.
+    """
+    if pack["fields"].get("textured", False):
+        return np.asarray([] if extra_xy is None else extra_xy, dtype=float).reshape(-1, 2)
+    ny, nx = pack["shape"]
+    with torch.no_grad():
+        psi, theta, _ = model(pack["x"], pack["y"], eps)
+    psi_np = psi.detach().cpu().numpy().reshape(ny, nx)
+    th_np = theta.detach().cpu().numpy().reshape(ny, nx)
+    # Rom uses p > c_p*max(p) because their pressure is gauge (p_min=0 in the
+    # cavity).  Our psi keeps the Dirichlet lift (oil 1.0, mud 1.1), so 0.9*max
+    # would mark almost the whole domain.  Use the pressure span instead:
+    # p_min + c_p*(p_max-p_min) selects the top c_p fraction of the rise.
+    p_lo = float(np.min(psi_np))
+    p_hi = float(np.max(psi_np))
+    p_span = p_hi - p_lo
+    p_mark = (psi_np > p_lo + cfg.colloc_c_p * p_span) if p_span > 1.0e-14 else np.zeros_like(psi_np, dtype=bool)
+    dy = 1.0 / max(ny - 1, 1)
+    dx = 1.0 / max(nx, 1)
+    gth_y, gth_x = np.gradient(th_np, dy, dx, axis=(0, 1))
+    gmag = np.hypot(gth_x, gth_y)
+    g_max = float(np.max(gmag))
+    g_mark = (gmag > cfg.colloc_c_grad * g_max) if g_max > 1.0e-14 else np.zeros_like(gmag, dtype=bool)
+    mask = p_mark | g_mark
+    pts = {}
+    if extra_xy is not None:
+        for xv, yv in np.asarray(extra_xy, dtype=float).reshape(-1, 2):
+            pts[(round(float(xv) % 1.0, 12), round(float(np.clip(yv, 0.0, 1.0)), 12))] = (
+                float(xv) % 1.0, float(np.clip(yv, 0.0, 1.0)))
+    offsets = [(0.5 * dx, 0.0), (-0.5 * dx, 0.0),
+               (0.0, 0.5 * dy), (0.0, -0.5 * dy),
+               (0.5 * dx, 0.5 * dy), (0.5 * dx, -0.5 * dy),
+               (-0.5 * dx, 0.5 * dy), (-0.5 * dx, -0.5 * dy)]
+    for j, i in np.argwhere(mask):
+        x0 = i * dx
+        y0 = j * dy
+        for ox, oy in offsets:
+            xv = (x0 + ox) % 1.0
+            yv = float(np.clip(y0 + oy, 0.0, 1.0))
+            pts[(round(xv, 12), round(yv, 12))] = (xv, yv)
+            if len(pts) >= cfg.colloc_max_points:
+                break
+        if len(pts) >= cfg.colloc_max_points:
+            break
+    return np.array(sorted(pts.values()), dtype=float).reshape(-1, 2)
+
+
+def balance_loss_weights(parts, qy_weight: float,
+                         w_min: float = 1.0e-8, w_max: float = 1.0e8,
+                         floor_ratio: float = 1.0e-8,
+                         terms=("per", "bc", "theta", "cav")) -> dict:
+    """Rom (2023) §4.4.4-style loss balancing, one phase at a time.
+
+    At the first epoch of a training phase the paper resets the constraint
+    weights so that L_f = L_constr,1 = L_constr,2.  Here the raw PDE loss is
+    the reference: every auxiliary term is given a fixed weight
+
+        w_j = L_pde / L_j                    (j = per, bc, theta, cav)
+
+    so that w_j*L_j equals the raw PDE term at the phase start.  pde_weight is
+    applied only to the PDE term afterwards, so it still controls the PDE's
+    relative priority (1 = equal to each auxiliary term).  qy keeps its
+    user-set relative priority: w_qy = qy_weight * L_pde / L_qy.  The weights
+    are then held fixed for the whole pass, matching the paper's phase-wise
+    reset rather than a per-step moving weight.  A structurally zero term
+    keeps unit weight so it stays active if the state later moves off it.
+    """
+    ref = float(parts["pde"].detach())
+    if not np.isfinite(ref):
+        ref = 0.0
+    weights: dict[str, float] = {}
+    for name in terms:
+        val = float(parts[name].detach())
+        if ref <= 0.0:
+            weights[name] = 1.0
+        elif (not np.isfinite(val) or val <= 1.0e-30
+              or val < floor_ratio * ref):
+            # Structurally/numerically satisfied at the phase start (hard lift,
+            # full film, x-uniform init).  Unit weight keeps the term active if
+            # the state later moves off it; boosting it by 1/L_j would amplify
+            # numerical noise (e.g. w_per ~1e8).
+            weights[name] = 1.0
+        else:
+            weights[name] = float(np.clip(ref / val, w_min, w_max))
+    if qy_weight > 0.0:
+        val = float(parts["qy"].detach())
+        if (ref <= 0.0 or not np.isfinite(val) or val <= 1.0e-30
+                or val < floor_ratio * ref):
+            weights["qy"] = max(qy_weight, 1.0)
+        else:
+            weights["qy"] = float(np.clip(qy_weight * ref / val, w_min, w_max))
+    return weights
+
+
+def _losses(model, pack, cfg: Config, mu: float, eps: float, xi_scale: float = 1.0,
+            weights: dict | None = None, aux_pack=None):
     x, y, fields = pack["x"], pack["y"], pack["fields"]
+    aux = pack if aux_pack is None else aux_pack
+    n_base = int(pack.get("n_base", x.shape[0]))
     if getattr(model, "front", False):
         psi, theta, phi, frac = model(x, y, eps, return_frac=True)
     else:
@@ -530,7 +690,7 @@ def _losses(model, pack, cfg: Config, mu: float, eps: float, xi_scale: float = 1
     focus = focus / torch.mean(focus).clamp_min(1.0e-12)
     l_pde = torch.mean(focus * r2)
 
-    x0, x1, y_line = pack["per"]
+    x0, x1, y_line = aux["per"]
     # Fresh grad-enabled copies each call: the previous backward frees the graph.
     x0 = x0.detach().requires_grad_(True)
     x1 = x1.detach().requires_grad_(True)
@@ -538,9 +698,10 @@ def _losses(model, pack, cfg: Config, mu: float, eps: float, xi_scale: float = 1
     psi1, th1, _ = model(x1, y_line, eps)
     d0 = _grad(psi0, x0)
     d1 = _grad(psi1, x1)
+    # Document L_per, unchanged: value + first X-derivative + theta at X=0 vs X=1.
     l_per = torch.mean((psi1 - psi0) ** 2) + torch.mean((d1 - d0) ** 2) + torch.mean((th1 - th0) ** 2)
 
-    x_bc, y0, y1 = pack["bc"]
+    x_bc, y0, y1 = aux["bc"]
     psi_l, th_l, _ = model(x_bc, y0, eps)
     psi_m, th_m, _ = model(x_bc, y1, eps)
     l_p = torch.mean((psi_l - cfg.phi_oil) ** 2) + torch.mean((psi_m - cfg.phi_mud) ** 2)
@@ -561,27 +722,30 @@ def _losses(model, pack, cfg: Config, mu: float, eps: float, xi_scale: float = 1
         shape = pack["shape"]
         ny = shape[0]
         xi_val = cfg.xi(mu) * xi_scale
+        # qy uses the structured base rows (first n_base), not the extra
+        # collocation rows, so its X-mean reduction stays on the base grid.
+        kyy_q = fields["kyy"][:n_base].reshape(shape)
+        scy_q = fields["phi_scy"][:n_base].reshape(shape)
+        psi_y_q = _grad(psi, y)[:n_base].reshape(shape)
         if fields.get("full_film", False):
-            psi_y_q = _grad(psi, y).reshape(shape)
-            q = (-fields["kyy"].reshape(shape) * psi_y_q
-                 + 6.0 * xi_val * fields["phi_scy"].reshape(shape))
+            q = -kyy_q * psi_y_q + 6.0 * xi_val * scy_q
             if fields.get("textured", False):
-                psi_x_q = _grad(psi, x).reshape(shape)
-                q = q - fields["kxy"].reshape(shape) * psi_x_q
+                kxy_q = fields["kxy"][:n_base].reshape(shape)
+                psi_x_q = _grad(psi, x)[:n_base].reshape(shape)
+                q = q - kxy_q * psi_x_q
             qm = q.mean(dim=1)
             q_scale = torch.clamp(qm.abs().mean(), min=1.0e-3 * 6.0 * xi_val)
             l_qy = torch.mean((qm - qm.mean()) ** 2) / (q_scale ** 2)
         else:
-            rbar = res.reshape(shape).mean(dim=1)          # (ny,)
+            rbar = res[:n_base].reshape(shape).mean(dim=1)          # (ny,)
             dy = 1.0 / max(ny - 1, 1)
             Q = torch.zeros_like(rbar)
             Q[1:] = torch.cumsum(0.5 * (rbar[1:] + rbar[:-1]) * dy, dim=0)
-            psi_y_q = _grad(psi, y).reshape(shape)
-            q0 = (-(fields["kyy"].reshape(shape)[0] * psi_y_q[0])
-                  + 6.0 * xi_val * fields["phi_scy"].reshape(shape)[0])
+            q0 = -kyy_q[0] * psi_y_q[0] + 6.0 * xi_val * scy_q[0]
             if fields.get("textured", False):
-                psi_x_q = _grad(psi, x).reshape(shape)
-                q0 = q0 - fields["kxy"].reshape(shape)[0] * psi_x_q[0]
+                kxy_q = fields["kxy"][:n_base].reshape(shape)
+                psi_x_q = _grad(psi, x)[:n_base].reshape(shape)
+                q0 = q0 - kxy_q[0] * psi_x_q[0]
             q_scale = torch.clamp(q0.mean().abs(), min=1.0e-3 * 6.0 * xi_val)
             l_qy = torch.mean(Q ** 2) / (q_scale ** 2)
     parts = {"pde": l_pde, "per": l_per, "bc": l_p, "theta": l_th,
@@ -591,13 +755,23 @@ def _losses(model, pack, cfg: Config, mu: float, eps: float, xi_scale: float = 1
     # construction of the Fourier features.  qy gets a fixed weight instead of
     # the cube-root scaling (it is O(1) and must compete with the PDE term).
     pde_weight = float(getattr(cfg, "pde_weight", 0.0))
-    if pde_weight > 0.0:
+    if weights is not None and pde_weight > 0.0:
+        # Rom-style phase-fixed weights: pde is the reference; qy keeps its
+        # user-selected relative priority through weights["qy"].
+        total = pde_weight * l_pde
+        total = total + sum(float(weights.get(name, 0.0)) * parts[name]
+                            for name in ("per", "bc", "theta", "cav"))
+        if qy_weight > 0.0:
+            total = total + float(weights.get("qy", 0.0)) * parts["qy"]
+    elif pde_weight > 0.0:
         total = pde_weight * l_pde
         total = total + sum(_cube_root(parts[name]) for name in ("per", "bc", "theta", "cav"))
+        if qy_weight > 0.0:
+            total = total + qy_weight * l_qy
     else:
         total = sum(_cube_root(parts[name]) for name in ("pde", "per", "bc", "theta", "cav"))
-    if qy_weight > 0.0:
-        total = total + qy_weight * l_qy
+        if qy_weight > 0.0:
+            total = total + qy_weight * l_qy
     # Track the *target* residual (ramp = 1), not the ramped one: during the opening
     # pass the equation is moving, so only the target is comparable step to step and
     # to the gate. res_target equals res exactly whenever the ramp is 1.
@@ -705,6 +879,12 @@ def train_inner(
     xi_scale: float = 1.0,
 ):
     pack = _stack(cfg, h, angle, device, angle_prev=angle_prev, shear_ramp0=ramp_from)
+    extra_colloc = getattr(model, "_colloc_extra", None)
+    pde_pack = _augment_pack(pack, extra_colloc, cfg)
+    n_base = int(pde_pack.get("n_base", pde_pack["x"].shape[0]))
+    if n_base != pde_pack["x"].shape[0]:
+        print(f"{label} colloc: {pde_pack['x'].shape[0] - n_base} extra PDE points "
+              f"(base {n_base})", flush=True)
     ramp = pack["fields"]["shear_ramp"]
     # Early-stop floor for this pass. Defaults to the tight res_tol, but the outer
     # loop passes post_tilt_res_gate once the texture has tilted: that is the
@@ -730,6 +910,18 @@ def train_inner(
     best_ramp = float(ramp_to)
     blew_up = False
     eps_target = cfg.eps_end if eps_to is None else eps_to
+    balance_weights = None
+    if getattr(cfg, "loss_balance", "cube") == "rom" and float(getattr(cfg, "pde_weight", 0.0)) > 0.0:
+        eps_balance = ((cfg.eps_start if eps_from is None else eps_from)
+                       if anneal else eps_target)
+        _, parts0, _, _, _ = _losses(model, pde_pack, cfg, mu, eps_balance, xi_scale,
+                                    aux_pack=pack)
+        balance_weights = balance_loss_weights(
+            parts0, cfg.qy_weight,
+            cfg.balance_w_min, cfg.balance_w_max, cfg.balance_floor_ratio)
+        wstr = " ".join(f"w_{k}={v:.3e}" for k, v in balance_weights.items())
+        print(f"{label} balance(rom): L_pde={float(parts0['pde']):.3e} {wstr}", flush=True)
+        del parts0
     for step in range(steps):
         if anneal:
             frac = step / max(steps - 1, 1)
@@ -748,7 +940,8 @@ def train_inner(
             ramp.fill_(ramp_from + (ramp_to - ramp_from) * ((step + 1) / max(steps, 1)))
         opt.lr = lr
         opt.zero_grad()
-        total, parts, res, psi, theta = _losses(model, pack, cfg, mu, eps, xi_scale)
+        total, parts, res, psi, theta = _losses(model, pde_pack, cfg, mu, eps, xi_scale,
+                                                weights=balance_weights, aux_pack=pack)
         if not torch.isfinite(total):
             blew_up = True
             if best_snap is not None:
@@ -758,7 +951,8 @@ def train_inner(
                 print(f"{label} non-finite loss at step {step + 1}; restore best res={best_res:.3e}", flush=True)
                 break
             raise RuntimeError(f"non-finite loss at inner step {step}")
-        res_scaled = float(torch.max(torch.abs(res)).item() / (6.0 * xi))
+        res_gate = res[:n_base]
+        res_scaled = float(torch.max(torch.abs(res_gate)).item() / (6.0 * xi))
         if res_scaled < best_res:
             best_res = res_scaled
             best_snap = {key: value.detach().clone() for key, value in model.state_dict().items()}
@@ -777,8 +971,8 @@ def train_inner(
             break
         due = step == 0 or step == steps - 1 or (every > 0 and (step + 1) % every == 0) or res_scaled <= gate_res
         if res_scaled <= gate_res:
-            psi_max, psi_std_x = _psi_stats(psi, pack["shape"])
-            theta_min, cav_frac = _theta_stats(theta)
+            psi_max, psi_std_x = _psi_stats(psi[:n_base], pack["shape"])
+            theta_min, cav_frac = _theta_stats(theta[:n_base])
             _log_step(label, step, steps, total, parts, eps, lr, psi_max, psi_std_x, res_scaled, 0.0,
                       theta_min, cav_frac)
             trace.append({
@@ -806,8 +1000,8 @@ def train_inner(
         total.backward()
         grad_norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0))
         if due:
-            psi_max, psi_std_x = _psi_stats(psi, pack["shape"])
-            theta_min, cav_frac = _theta_stats(theta)
+            psi_max, psi_std_x = _psi_stats(psi[:n_base], pack["shape"])
+            theta_min, cav_frac = _theta_stats(theta[:n_base])
             _log_step(label, step, steps, total, parts, eps, lr, psi_max, psi_std_x, res_scaled, grad_norm,
                       theta_min, cav_frac)
             trace.append({
@@ -860,22 +1054,26 @@ def train_inner(
 
             def closure():
                 opt_l.zero_grad()
-                total, parts, res, psi, theta = _losses(model, pack, cfg, mu, eps_lbfgs, xi_scale)
+                total, parts, res, psi, theta = _losses(model, pde_pack, cfg, mu, eps_lbfgs, xi_scale,
+                                                        weights=balance_weights, aux_pack=pack)
                 total.backward()
                 return total
 
             opt_l.step(closure)
-            tail = _losses(model, pack, cfg, mu, eps_lbfgs, xi_scale)
+            tail = _losses(model, pde_pack, cfg, mu, eps_lbfgs, xi_scale,
+                           weights=balance_weights, aux_pack=pack)
             last = (tail[1], tail[2], tail[3], tail[4], eps_lbfgs)
     parts, res, psi, theta, eps = last
     shape = pack["shape"]
     xi = cfg.xi(mu)
-    res_np = res.cpu().numpy().reshape(shape)
-    psi_np = psi.cpu().numpy().reshape(shape)
-    theta_np = theta.cpu().numpy().reshape(shape)
+    res_np = res[:n_base].cpu().numpy().reshape(shape)
+    psi_np = psi[:n_base].cpu().numpy().reshape(shape)
+    theta_np = theta[:n_base].cpu().numpy().reshape(shape)
     # shape is (n_y, n_x) because meshgrid indexing xy with y varying on axis 0? 
     # np.meshgrid(x, y, indexing="xy") gives xx.shape = (len(y), len(x)). Yes (n_y, n_x).
     report = {name: float(val.detach().cpu()) for name, val in parts.items()}
+    if balance_weights is not None:
+        report["balance"] = dict(balance_weights)
     report["res_scaled"] = float(np.max(np.abs(res_np)) / (6.0 * xi))
     report["res_scaled_target"] = float(np.max(np.abs(res_np)) / (6.0 * xi_target))
     report["xi_scale"] = float(xi_scale)
@@ -891,6 +1089,22 @@ def train_inner(
     # committed). A blown-up pass restores its best snapshot and its ramp, so the
     # outer loop re-enters from exactly there instead of re-stepping the source.
     report["shear_ramp"] = float(best_ramp)
+    rounds = int(getattr(model, "_colloc_rounds", 0))
+    if (cfg.adaptive_colloc and not blew_up
+            and steps_ran >= cfg.colloc_min_steps
+            and rounds < cfg.colloc_max_rounds):
+        if pack["fields"].get("textured", False):
+            print(f"{label} colloc refine skipped (textured branch)", flush=True)
+        else:
+            old_n = 0 if extra_colloc is None else len(extra_colloc)
+            new_extra = refine_collocation(model, cfg, pack, float(eps), extra_colloc)
+            model._colloc_extra = new_extra
+            model._colloc_rounds = rounds + 1
+            print(f"{label} colloc refine {rounds + 1}/{cfg.colloc_max_rounds}: "
+                  f"{old_n} -> {len(new_extra)} extra points", flush=True)
+    report["colloc_rounds"] = int(getattr(model, "_colloc_rounds", 0))
+    _extra_now = getattr(model, "_colloc_extra", None)
+    report["colloc_extra"] = 0 if _extra_now is None else int(len(_extra_now))
     return {
         "psi": psi_np,
         "theta": theta_np,
