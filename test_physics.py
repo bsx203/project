@@ -382,6 +382,23 @@ def test_adaptive_collocation_augments_base_pack():
     assert len(refined) >= len(extra)
 
 
+def test_y_feature_modes():
+    import torch
+    from pinn import LipPINN, Y_WIDTH
+
+    x = torch.rand(5, 1)
+    y = torch.rand(5, 1)
+    fourier = LipPINN(16, 2, y_features="fourier")
+    raw = LipPINN(16, 2, y_features="raw")
+    hybrid = LipPINN(16, 2, y_features="hybrid", y_modes=3)
+    assert fourier.features(x, y).shape[1] == 1 + Y_WIDTH
+    assert raw.features(x, y).shape[1] == 2
+    assert hybrid.features(x, y).shape[1] == 2 + 2 * 3
+    for model in (fourier, raw, hybrid):
+        psi, theta, phi = model(x, y)
+        assert psi.shape == (5, 1) and theta.shape == (5, 1) and phi.shape == (5, 1)
+
+
 if __name__ == "__main__":
     test_average_gap_origin()
     test_bearing_number()

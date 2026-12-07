@@ -40,8 +40,14 @@ point: every coefficient depends on Y alone and the X-periodic source is
 X-independent, so the exact solution is X-uniform and any X ripple the network
 produces is spurious. X is therefore fed as a raw coordinate to the plain MLP;
 its periodicity is enforced softly by L_per (value, first derivative and theta
-at X=0 vs X=1), as in the document. Y still uses the Fourier basis, which
-carries the real resolution.
+at X=0 vs X=1), as in the document.
+
+Y basis is selectable:
+  - Config default "fourier": the sin/(1-cos) Y basis.  This is the
+    architecture of the converged 5868505 full run and the production model.
+  - "raw" and "hybrid" are ablation options.  From scratch they plateaued at
+    res ~1.6 (raw) and ~0.24 (hybrid N=3) in the tested budget and are not the
+    production model; the Fourier basis is kept as the reference.
 """
 
 from __future__ import annotations
@@ -72,11 +78,26 @@ Y_WIDTH = 2 * len(YFREQS) + 1
 
 
 class LipPINN(nn.Module):
-    def __init__(self, hidden: int = 128, depth: int = 5, front: bool = False):
+    def __init__(self, hidden: int = 128, depth: int = 5, front: bool = False,
+                 y_features: str = "fourier", y_modes: int = 4,
+                 y_bl_scales=()):
         super().__init__()
         self.front = bool(front)
         self.w_min = 0.01
-        width_in = 1 + Y_WIDTH  # raw x + Y Fourier basis + y
+        self.y_features = str(y_features).lower()
+        self.y_bl_scales = tuple(float(s) for s in (y_bl_scales or ()) if float(s) > 0.0)
+        if self.y_features not in ("fourier", "raw", "hybrid"):
+            raise ValueError(
+                f"y_features must be 'fourier', 'raw' or 'hybrid', got {y_features!r}"
+            )
+        self.y_modes = max(0, min(int(y_modes), len(YFREQS)))
+        if self.y_features == "raw":
+            width_in = 2
+        elif self.y_features == "hybrid":
+            width_in = 2 + 2 * self.y_modes
+        else:
+            width_in = 1 + Y_WIDTH
+        width_in += len(self.y_bl_scales)
         layers: list[nn.Module] = []
         d_in = width_in
         for _ in range(depth):
@@ -90,6 +111,9 @@ class LipPINN(nn.Module):
         self.head = nn.Linear(hidden, 5 if self.front else 1)
         nn.init.zeros_(self.head.weight)
         nn.init.zeros_(self.head.bias)
+        # Learnable constant flux for the first-order (first-integral) form of
+        # the axisymmetric full-film equation.  Unused unless cfg.flux_form.
+        self.q_flux = nn.Parameter(torch.zeros(1, dtype=torch.float64))
         self.phi_oil = 1.0
         self.phi_mud = 1.1
         # Optional fixed base profile Phi_base(y) for a warm start. When set,
@@ -195,13 +219,14 @@ class LipPINN(nn.Module):
         if self.base_kind == "fourier":
             fx = self._xfeat(x)
             fy = self._yfeat(y)
-            return (fy @ self.base_C * fx).sum(dim=1, keepdim=True)
+            return (fy @ self.base_C.to(fy.device) * fx).sum(dim=1, keepdim=True)
         n = self.phi_base.numel()
         z = y.clamp(0.0, 1.0) * (n - 1)
         i0 = torch.floor(z).long().clamp(0, max(n - 2, 0))
         frac = z - i0.to(z.dtype)
-        b0 = self.phi_base[i0]
-        b1 = self.phi_base[(i0 + 1).clamp(max=n - 1)]
+        phi_base = self.phi_base.to(y.device)
+        b0 = phi_base[i0]
+        b1 = phi_base[(i0 + 1).clamp(max=n - 1)]
         return b0 * (1.0 - frac) + b1 * frac
 
     def reset_parameters(self):
@@ -213,14 +238,33 @@ class LipPINN(nn.Module):
         nn.init.zeros_(self.head.bias)
 
     def features(self, x, y):
+        # Optional boundary-layer basis near Y=1: exp(-(1-y)/d).  The mud-side
+        # kappa sign flip produces a pressure layer ~0.05 wide that the low
+        # Fourier modes cannot resolve; these columns give the MLP the sharp
+        # basis directly.  The gate y(1-y) in forward() still enforces the BC.
+        bl = [torch.exp(-(1.0 - y) / d) for d in self.y_bl_scales]
         # Raw x: the body is a plain MLP in x; x-periodicity is a soft loss
         # (L_per: value + first derivative + theta), per the document.
+        if self.y_features == "raw":
+            # Plain (x, y) MLP: no Fourier basis in either direction.
+            return torch.cat([x, y] + bl, dim=-1)
+        if self.y_features == "hybrid":
+            # Plain (x, y) MLP plus only the first `y_modes` low-frequency
+            # Y modes.  y_modes=1 gives sin(2πy), 1-cos(2πy); y_modes=4 adds
+            # 2, 3, 4.  This is the paper-friendly compromise between a bare
+            # MLP and the full 16-mode Fourier basis.
+            parts = [x]
+            for n in YFREQS[:self.y_modes]:
+                parts.append(torch.sin(2.0 * math.pi * n * y))
+                parts.append(1.0 - torch.cos(2.0 * math.pi * n * y))
+            parts.append(y)
+            return torch.cat(parts + bl, dim=-1)
         parts = [x]
         for n in YFREQS:
             parts.append(torch.sin(2.0 * math.pi * n * y))
             parts.append(1.0 - torch.cos(2.0 * math.pi * n * y))
         parts.append(y)
-        return torch.cat(parts, dim=-1)
+        return torch.cat(parts + bl, dim=-1)
 
     def forward(self, x, y, eps: float = 1.0e-2, return_frac: bool = False):
         raw = self.head(self.body(self.features(x, y)))
@@ -570,8 +614,11 @@ def refine_collocation(model, cfg: Config, pack, eps: float, extra_xy=None):
 
     Marks points with psi > c_p*max(psi) or |grad theta| > c_grad*max|grad
     theta|, then adds the 8 half-spacing neighbours (2 horizontal, 2 vertical,
-    4 diagonal), wrapping x periodically and clipping y to [0,1].  Existing
-    extra points are preserved and deduplicated.  Textured packs are skipped.
+    4 diagonal), wrapping x periodically and clipping y to [0,1].  When
+    colloc_bl_frac > 0, the first/last Y band is marked too, because the hard
+    lift puts the full-film residual in boundary layers that the other two
+    marks miss.  Existing extra points are preserved and deduplicated.
+    Textured packs are skipped.
     """
     if pack["fields"].get("textured", False):
         return np.asarray([] if extra_xy is None else extra_xy, dtype=float).reshape(-1, 2)
@@ -595,6 +642,22 @@ def refine_collocation(model, cfg: Config, pack, eps: float, extra_xy=None):
     g_max = float(np.max(gmag))
     g_mark = (gmag > cfg.colloc_c_grad * g_max) if g_max > 1.0e-14 else np.zeros_like(gmag, dtype=bool)
     mask = p_mark | g_mark
+    # Boundary-layer band.  The hard lift Y(1-Y)*raw makes the full-film
+    # residual concentrate in thin layers at Y=0 and Y=1; the pressure-span
+    # mark misses them (they are low-pressure) and the theta-gradient mark is
+    # identically zero in full film (theta==1).  Mark the first/last band so
+    # the half-spacing neighbour step refines it.
+    bl = float(getattr(cfg, "colloc_bl_frac", 0.0))
+    if bl > 0.0:
+        y_nodes = np.linspace(0.0, 1.0, ny)
+        bl_rows = (y_nodes < bl) | (y_nodes > 1.0 - bl)
+        mask = mask | np.broadcast_to(bl_rows[:, None], (ny, nx))
+    marked = np.argwhere(mask)
+    if bl > 0.0 and len(marked):
+        # Cover both boundaries before the interior so the point cap cannot
+        # starve one side (argwhere is row-major, so Y=1 would go last).
+        y_marked = marked[:, 0] * (1.0 / max(ny - 1, 1))
+        marked = marked[np.argsort(np.minimum(y_marked, 1.0 - y_marked), kind="stable")]
     pts = {}
     if extra_xy is not None:
         for xv, yv in np.asarray(extra_xy, dtype=float).reshape(-1, 2):
@@ -604,7 +667,7 @@ def refine_collocation(model, cfg: Config, pack, eps: float, extra_xy=None):
                (0.0, 0.5 * dy), (0.0, -0.5 * dy),
                (0.5 * dx, 0.5 * dy), (0.5 * dx, -0.5 * dy),
                (-0.5 * dx, 0.5 * dy), (-0.5 * dx, -0.5 * dy)]
-    for j, i in np.argwhere(mask):
+    for j, i in marked:
         x0 = i * dx
         y0 = j * dy
         for ox, oy in offsets:
@@ -676,8 +739,26 @@ def _losses(model, pack, cfg: Config, mu: float, eps: float, xi_scale: float = 1
         psi, theta, phi = model(x, y, eps)
         frac = None
     xi_val = cfg.xi(mu) * xi_scale
-    res, res_target = residual(psi, theta, phi, x, y, fields, xi_val, eps,
-                               frac_in=frac)
+    flux_form = (bool(getattr(cfg, "flux_form", False))
+                 and bool(fields.get("full_film", False))
+                 and not bool(fields.get("textured", False)))
+    if flux_form:
+        # First integral of the same axisymmetric full-film equation:
+        #   q_Y = -K_yy K dPsi/dY + 6 xi phi_scy = q (constant).
+        # The second-order residual contains the derivative of the very sharp
+        # phi_scy layer; this first-order form carries it in dPsi/dY instead,
+        # which is far better conditioned.  q is learned jointly.
+        # Normalise by the flux scale (not 6xi): the gate 1e-2 must mean a
+        # percent-level flux error, not 1e-2*6xi.
+        q_field = (-fields["kyy"] * fields["k"] * _grad(psi, y)
+                   + 6.0 * xi_val * fields["phi_scy"])
+        q_raw = q_field - model.q_flux.reshape(())
+        q_ref = torch.clamp(model.q_flux.detach().abs(), min=1.0)
+        res = q_raw * (6.0 * xi_val / q_ref)
+        res_target = res
+    else:
+        res, res_target = residual(psi, theta, phi, x, y, fields, xi_val, eps,
+                                   frac_in=frac)
     # Soft focus on large residuals (theory §: A_ij with mean 1). Hard amax(R²)
     # once blew grad_norm to 1e8; clamp then renormalise so mean(focus)=1.
     # Normalise by (6xi)^2 so L_pde is O(res_scaled^2), not O(1e5-1e9): at the
@@ -705,12 +786,22 @@ def _losses(model, pack, cfg: Config, mu: float, eps: float, xi_scale: float = 1
     psi_l, th_l, _ = model(x_bc, y0, eps)
     psi_m, th_m, _ = model(x_bc, y1, eps)
     l_p = torch.mean((psi_l - cfg.phi_oil) ** 2) + torch.mean((psi_m - cfg.phi_mud) ** 2)
-    l_th = torch.mean((1.0 - th_l) ** 2) + torch.mean((1.0 - th_m) ** 2)
-    # Ψ(1−θ) = [ε softplus(Φ/ε)]·[ε softplus(−Φ/ε)], which vanishes as Φ moves
-    # off the switch and is O(ε²) at it. The parameterisation already satisfies the
-    # complementarity structure, so this is the ε-softening nudge, not the driver;
-    # it always uses the derived Ψ and θ, never a raw head output.
-    l_cav = torch.mean((psi * (1.0 - theta)) ** 2)
+    full_film = bool(getattr(cfg, "full_film", False)) or bool(getattr(model, "full_film", False))
+    if full_film:
+        # Full-film forward returns theta == 1 and F == 1 identically, so both
+        # the boundary-liquid term (1-theta)^2 and the complementarity
+        # Psi(1-theta) are exact zeros with zero gradient.  Mask them instead
+        # of paying for reductions of zeros; they come back automatically in
+        # the F-Phi branch.
+        l_th = torch.zeros((), dtype=psi.dtype, device=psi.device)
+        l_cav = torch.zeros((), dtype=psi.dtype, device=psi.device)
+    else:
+        l_th = torch.mean((1.0 - th_l) ** 2) + torch.mean((1.0 - th_m) ** 2)
+        # Ψ(1−θ) = [ε softplus(Φ/ε)]·[ε softplus(−Φ/ε)], which vanishes as Φ moves
+        # off the switch and is O(ε²) at it. The parameterisation already satisfies the
+        # complementarity structure, so this is the ε-softening nudge, not the driver;
+        # it always uses the derived Ψ and θ, never a raw head output.
+        l_cav = torch.mean((psi * (1.0 - theta)) ** 2)
     # q_Y conservation.  For the full-film equation (F=1) the residual's first
     # integral IS the He S2 flux q_Y = -kyy psi_y + 6 xi phi_scy, so penalising
     # its Y-variation is a consistent constraint on the same object.  For the
@@ -794,9 +885,10 @@ class _Adam:
     the standard bias-corrected Adam step.
     """
 
-    def __init__(self, params, lr: float):
+    def __init__(self, params, lr: float, grad_clip: float = 0.0):
         self.params = [p for p in params if p.requires_grad]
         self.lr = lr
+        self.grad_clip = float(grad_clip)
         self.t = 0
         self.m = [torch.zeros_like(p) for p in self.params]
         self.v = [torch.zeros_like(p) for p in self.params]
@@ -809,6 +901,20 @@ class _Adam:
         self.t += 1
         b1, b2, eps = 0.9, 0.999, 1.0e-8
         with torch.no_grad():
+            if self.grad_clip > 0.0:
+                sq = None
+                for p in self.params:
+                    if p.grad is None:
+                        continue
+                    s = (p.grad.detach() ** 2).sum()
+                    sq = s if sq is None else sq + s
+                if sq is not None:
+                    total = float(torch.sqrt(sq))
+                    if total > self.grad_clip:
+                        scale = self.grad_clip / total
+                        for p in self.params:
+                            if p.grad is not None:
+                                p.grad.mul_(scale)
             for p, m, v in zip(self.params, self.m, self.v):
                 if p.grad is None:
                     continue
@@ -898,7 +1004,8 @@ def train_inner(
     model.to(device)
     lr0 = cfg.lr_start if lr_from is None else lr_from
     lr1 = cfg.lr_end if lr_to is None else lr_to
-    opt = _Adam(model.parameters(), lr=lr0)
+    opt = _Adam(model.parameters(), lr=lr0,
+                grad_clip=float(getattr(cfg, "grad_clip", 0.0)))
     last = None
     every = cfg.log_every
     trace = []
@@ -916,9 +1023,13 @@ def train_inner(
                        if anneal else eps_target)
         _, parts0, _, _, _ = _losses(model, pde_pack, cfg, mu, eps_balance, xi_scale,
                                     aux_pack=pack)
+        _terms = (("per", "bc") if (getattr(cfg, "full_film", False)
+                                   or getattr(model, "full_film", False))
+                  else ("per", "bc", "theta", "cav"))
         balance_weights = balance_loss_weights(
             parts0, cfg.qy_weight,
-            cfg.balance_w_min, cfg.balance_w_max, cfg.balance_floor_ratio)
+            cfg.balance_w_min, cfg.balance_w_max, cfg.balance_floor_ratio,
+            terms=_terms)
         wstr = " ".join(f"w_{k}={v:.3e}" for k, v in balance_weights.items())
         print(f"{label} balance(rom): L_pde={float(parts0['pde']):.3e} {wstr}", flush=True)
         del parts0

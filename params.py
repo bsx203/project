@@ -73,6 +73,13 @@ class Config:
     nu_shaft: float = 0.29              # He Table nu1
 
     # Discretisation
+    # Y input basis: "fourier" = sin/(1-cos) Y basis (default; this is the
+    # architecture of the converged 5868505 full run).  "raw" and "hybrid" are
+    # ablation options only; they did not converge from scratch in the tested
+    # budget and are not the production model.
+    y_features: str = "fourier"
+    # Hybrid Y basis: number of low-frequency YFREQS to append to (x, y).
+    y_modes: int = 4
     n_x: int = 64
     # n_y must be odd for the three-node quadratic compliance assembly: the
     # document's even-N rule (theory.txt item 16) patches only the trailing
@@ -183,6 +190,12 @@ class Config:
     # is ~4e-5. Kept as a reported check only (it never freezes film updates).
     cav_tol: float = 1.0e-3
     h_step_max: float = 0.5             # trust region on the applied step, in units of σ
+    # Multiple fixed-pf contact sub-iterations inside one outer.  0 disables
+    # (legacy single damped step).  Pure-h diagnostic: beta=2e-3, 50 steps
+    # reduces residual_H 5.7σ -> ~0.1σ; beta=3e-3 is outside the stable range.
+    film_substeps: int = 0
+    film_sub_beta: float = 2.0e-3
+    film_sub_tol: float = 1.0e-2
     kappa_tol: float = 0.05
     # Cap on |Δθ| per outer step, in radians. With ω_t = 1 the injected κ_eq
     # (~0.35) arrives in one step, so this must not clamp it: raised to 0.5 rad
@@ -209,6 +222,10 @@ class Config:
     # (step 3) and temperature error <= 1 C (step 4).  hdef_tol_m is in metres;
     # 0.01 mm = 1e-5 m = 10 sigma here (sigma = 1 um).
     hdef_tol_m: float = 1.0e-5
+    # He's h_def IS the unrelaxed compliance response C(pf+pasp-psc); the
+    # 0.01 mm threshold applies to it.  An optional stricter residual gate may
+    # be set separately and must be labelled as such, not as He's h_def.
+    strict_residual_tol_m: float | None = None
     temperature_tol_C: float = 1.0
     # If True, the He convergence check also requires the stricter numerical
     # criteria (press_inc, dh, applied, |dmu|), so the run does not stop on the
@@ -271,6 +288,11 @@ class Config:
     colloc_max_rounds: int = 2
     colloc_max_points: int = 60000
     colloc_min_steps: int = 1000
+    # Extra collocation band at Y=0 and Y=1.  The hard lift Y(1-Y)*raw makes
+    # the full-film residual concentrate in thin boundary layers there; the
+    # pressure-span mark misses them (they are low-pressure) and the
+    # theta-gradient mark is inactive in full film (theta==1).  0 disables.
+    colloc_bl_frac: float = 0.0
     inner_passes: int = 3              # extra training passes on the same frozen film
     # Fluid-side floor for H³ / Patir–Cheng only (GW still uses nominal H down to -2).
     # γ=1/3: φ_x=0 at H≈0.39, φ_fp=0 at H≈0.66. Floor at 0.75 keeps both positive

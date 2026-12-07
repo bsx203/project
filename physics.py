@@ -470,8 +470,15 @@ def pumping_rate(cfg: Config, h, angle, mu: float, dpsi_dx, dpsi_dy, y_is_nodes:
     # He S2: pressure term enters with a minus, the shear term with a plus.
     q_y = (-np.power(h, 3) * (fac["phi_yx"] * dpsi_dx + fac["phi_yy"] * k * dpsi_dy)
            + 6.0 * cfg.xi(mu) * fac["phi_scy"])
-    # ∫_0^1 q_Y dX has already been collapsed by the caller if dpsi_* are X-means.
-    # For an X-independent coefficient and an X-mean derivative, ∫ q dX = q_mean.
+    # Why there is no explicit ∫_0^1 … dX here: for the axisymmetric case the
+    # coefficients (h, φ) are X-independent and the caller already passes
+    # dpsi_* = X-mean derivatives, so the integral collapses by two identities:
+    #   ∫ ∂Ψ/∂X dX = Ψ(1) − Ψ(0) = 0     (periodic, kills the φ_yx term)
+    #   ∫ ∂Ψ/∂Y dX = mean_X(∂Ψ/∂Y) = dpsi_dy
+    #   ∫ 1 dX     = 1
+    # ⇒ ∫ q_Y dX = −H³ φ_yy K dpsi_dy + 6ξ φ_scy  (the φ_yx·dpsi_dx term is ~0).
+    # For X-dependent (textured) fields this collapse is NOT exact: use
+    # model_flux()/textured_qy_spread(), which integrate q_Y(X,Y) over X directly.
     # He convention: positive = reverse pumping (mud sand -> lubricant side).
     q_bar = q_y
     q_period = cfg.sigma ** 3 * cfg.delta_p / (12.0 * mu) * q_bar

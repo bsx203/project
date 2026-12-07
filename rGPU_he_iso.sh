@@ -25,6 +25,7 @@ set -euo pipefail
 #   --init-mu 0.08 --mu-beta 0: mu fixed at 0.08 (He isothermal), no heat loop.
 #   full-film, qy-weight 10, pde-weight 1, kappa effective.
 python -u run_step1.py --device cuda \
+    --y-features fourier \
     --fluid-mode pinn --full-film \
     --init-weights outputs/full_ffilm/pinn_final.pt \
     --init-state outputs/full_ffilm/step1_fields.npz \

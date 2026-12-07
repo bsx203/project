@@ -25,6 +25,7 @@ set -euo pipefail
 #   - res_tol=2e-2: the full-film boundary layer plateaus near 1.9e-2; the
 #     physical gates remain q_spread<=0.05, applied, dh and press_inc.
 python -u run_step1.py --device cuda \
+    --y-features fourier \
     --fluid-mode pinn --full-film \
     --init-weights outputs/he_iso/pinn_final.pt \
     --init-state outputs/he_iso/step1_fields.npz \

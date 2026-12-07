@@ -101,6 +101,42 @@ def damped_film_step(delta_big_h: np.ndarray, beta: float, h_step_max: float) ->
     return step, capped
 
 
+def film_subrelax(cfg: Config, case: dict, pf: np.ndarray, h: np.ndarray,
+                  beta: float, steps: int) -> tuple[np.ndarray, float, float, bool, float, list]:
+    """Fixed-pf contact sub-iterations for the film gap.
+
+    Recompute pasp(h) and h <- h + beta*C(pf+pasp-psc)/sigma for `steps`
+    sub-iterations, reusing the current fluid pressure.  This is the pure-h
+    diagnostic loop; it is much faster than one damped step per outer.
+    Returns (h, applied_max_step, final_residual_sigma, capped).
+    """
+    C = case["cn"]; gw = case["gw"]; psc = case["psc"]; sig = cfg.sigma
+    h = np.asarray(h, dtype=float).copy()
+    h_start = h.copy()
+    applied = 0.0
+    residual = float("inf")
+    capped = False
+    sub_trace = []
+    for it in range(max(0, int(steps))):
+        pasp = gw.pressure_of(h)
+        d = C @ (pf + pasp - psc) / sig
+        residual = float(np.max(np.abs(d)))
+        step = float(beta) * d
+        peak = float(np.max(np.abs(step)))
+        if peak > cfg.h_step_max > 0.0:
+            step = step * (cfg.h_step_max / peak)
+            capped = True
+            peak = cfg.h_step_max
+        h = np.clip(h + step, gw.h_grid[0], cfg.h_max)
+        applied = max(applied, peak)
+        if it % 10 == 0 or it == int(steps) - 1:
+            sub_trace.append((it + 1, residual))
+        if residual <= cfg.film_sub_tol:
+            break
+    h_change = float(np.max(np.abs(h - h_start)))
+    return h, applied, residual, capped, h_change, sub_trace
+
+
 def tangential_update(cfg: Config, case: dict, h, angle, mu: float, dp_dx, pasp, ut, kappa):
     """One relaxed/limited u_t -> kappa -> angle update.
 
@@ -133,6 +169,17 @@ def tangential_update(cfg: Config, case: dict, h, angle, mu: float, dp_dx, pasp,
         kappa_hat = kappa_from_displacement(ut_hat, y)
         kappa_used = kappa_from_displacement(ut_new, y)
         kerr = float(np.max(np.abs(kappa_hat - kappa)))
+        # Local kappa is physical (He's kappa(Y) runs 0.14 -> 0.03 -> negative
+        # at the mud side) but the compliance edge produces a spurious spike
+        # (~0.87).  Smooth with edge padding, then optionally clip.
+        n_sm = int(getattr(cfg, "kappa_smooth", 0))
+        if n_sm > 1:
+            k = np.ones(n_sm) / float(n_sm)
+            pad = n_sm // 2
+            kappa_used = np.convolve(np.pad(kappa_used, pad, mode="edge"), k, mode="valid")
+        k_max = float(getattr(cfg, "kappa_max", 0.0))
+        if k_max > 0.0:
+            kappa_used = np.clip(kappa_used, -k_max, k_max)
     pre_angle = angle.copy()
     angle_new = texture_angle(kappa_used, cfg.theta0)
     delta = angle_new - angle
@@ -190,7 +237,13 @@ def model_flux(cfg, model, h, angle, mu: float, device=None):
     kxy = fields["kxy"].reshape(shape)
     scy = fields["phi_scy"].reshape(shape)
     q = -(kyy * cfg.aspect * psi_y + kxy * psi_x) + 6.0 * cfg.xi(mu) * scy
-    qm = q.mean(dim=1).detach().cpu().numpy()
+    # He S2: Q_y = (σ³Δp/12μ) ∫_0^1 q_Y dX.  Integrate q_Y over the normalized
+    # X ∈ [0,1] explicitly (trapezoidal rule).  X is periodic so q(1)=q(0); the
+    # last sample is closed by appending q[:, 0] at X=1.
+    q_np = q.detach().cpu().numpy()                     # (ny, nx)
+    nx = q_np.shape[1]
+    q_closed = np.concatenate([q_np, q_np[:, :1]], axis=1)
+    qm = np.trapz(q_closed, np.linspace(0.0, 1.0, nx + 1), axis=1)  # ∫ q_Y dX
     scale_p = cfg.sigma ** 3 * cfg.delta_p / (12.0 * mu)
     scale_r = scale_p * cfg.periods
     i_max = int(np.argmax(np.abs(qm)))
@@ -296,34 +349,60 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
     torch.manual_seed(cfg.seed)
     np.random.seed(cfg.seed)
     front = getattr(cfg, "fluid_mode", "pinn") == "pinn-front"
-    model = LipPINN(cfg.hidden, cfg.depth, front=front).double()
+    model = LipPINN(cfg.hidden, cfg.depth, front=front,
+                    y_features=getattr(cfg, "y_features", "fourier"),
+                    y_modes=getattr(cfg, "y_modes", 4),
+                    y_bl_scales=getattr(cfg, "y_bl_scales", ())).double()
     model.set_bounds(cfg.phi_oil, cfg.phi_mud)
     model.set_full_film(getattr(cfg, "full_film", False))
     if front and not getattr(cfg, "init_weights", ""):
         model.set_front_init(getattr(cfg, "front_y1", 0.20), getattr(cfg, "front_y2", 0.88),
                              getattr(cfg, "front_w", 0.05), 0.1)
     if getattr(cfg, "init_weights", ""):
+        if getattr(cfg, "y_features", "fourier") != "fourier":
+            raise ValueError(
+                "--init-weights is incompatible with --y-features raw/hybrid: "
+                "the checkpoint stores Fourier Y columns.  Omit --init-weights "
+                "(use --init-state for h/angle/mu only) or use --y-features fourier."
+            )
         sd = torch.load(cfg.init_weights, map_location="cpu")
+        if "q_flux" not in sd:
+            sd["q_flux"] = torch.zeros(1, dtype=torch.float64)
         try:
             model.load_state_dict(sd)
         except RuntimeError:
-            # Architecture migration: x is now a raw coordinate (plain MLP),
-            # while old checkpoints stored 12 integer-Fourier x columns before
-            # the 33 Y-feature columns.  Keep the learned Y columns, zero the
-            # new raw-x column (the old sin/cos x features average to zero over
-            # a period), and leave every other layer untouched.
             w_old = sd.get("body.0.weight")
             w_new = model.body[0].weight.detach().clone()
-            if (w_old is None or w_old.shape[0] != w_new.shape[0]
-                    or w_old.shape[1] < w_new.shape[1] - 1):
-                raise
-            n_y = w_new.shape[1] - 1
-            w_new[:, 1:] = w_old[:, -n_y:]
-            w_new[:, 0] = 0.0
-            sd["body.0.weight"] = w_new
-            model.load_state_dict(sd)
-            print(f"[init] migrated x-Fourier -> raw-x: kept {n_y} Y columns, x column zero",
-                  flush=True)
+            n_bl = len(getattr(model, "y_bl_scales", ()))
+            if (w_old is not None and n_bl > 0
+                    and w_old.shape[0] == w_new.shape[0]
+                    and w_old.shape[1] == w_new.shape[1] - n_bl):
+                # Same base features plus the new boundary-layer columns: keep
+                # the learned base columns and zero-init the BL columns, so the
+                # initial function equals the old checkpoint exactly.
+                w_ext = w_new.clone()
+                w_ext[:, :w_old.shape[1]] = w_old
+                w_ext[:, w_old.shape[1]:] = 0.0
+                sd["body.0.weight"] = w_ext
+                model.load_state_dict(sd)
+                print(f"[init] added {n_bl} boundary-layer feature columns "
+                      f"(zero-init), kept {w_old.shape[1]} base columns", flush=True)
+            else:
+                # Architecture migration: x is now a raw coordinate (plain MLP),
+                # while old checkpoints stored 12 integer-Fourier x columns before
+                # the 33 Y-feature columns.  Keep the learned Y columns, zero the
+                # new raw-x column (the old sin/cos x features average to zero over
+                # a period), and leave every other layer untouched.
+                if (w_old is None or w_old.shape[0] != w_new.shape[0]
+                        or w_old.shape[1] < w_new.shape[1] - 1):
+                    raise
+                n_y = w_new.shape[1] - 1
+                w_new[:, 1:] = w_old[:, -n_y:]
+                w_new[:, 0] = 0.0
+                sd["body.0.weight"] = w_new
+                model.load_state_dict(sd)
+                print(f"[init] migrated x-Fourier -> raw-x: kept {n_y} Y columns, x column zero",
+                      flush=True)
         print(f"[init] weights from {cfg.init_weights}", flush=True)
     if front and getattr(cfg, "front_flooded", False):
         # He-baseline diagnostic: start from a (nearly) full film instead of the
@@ -477,8 +556,31 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
     # gated on q_spread (the pre-tilt full-film field has a large spread by
     # construction, so gating the first one would deadlock the branch switch).
     jfo_base_on = False
+    if getattr(cfg, "q_flux_init", None) is not None and hasattr(model, "q_flux"):
+        with torch.no_grad():
+            model.q_flux.fill_(float(cfg.q_flux_init))
+        if getattr(cfg, "q_flux_freeze", False):
+            model.q_flux.requires_grad_(False)
+        print(f"[init] q_flux = {float(model.q_flux):.4f} "
+              f"(freeze={bool(getattr(cfg, 'q_flux_freeze', False))})", flush=True)
     if getattr(cfg, "jfo_base", False) and not front:
         jfo_base_on = refresh_jfo_base(model, cfg, h, angle, mu, "init")
+    if getattr(cfg, "init_psi", ""):
+        # Warm start the pressure at a prescribed profile (e.g. the reduced ODE
+        # solution for a prescribed kappa(Y)).  set_base + zeroed head makes the
+        # first evaluation equal to the profile exactly.  A 2-D array goes
+        # through the smooth Fourier base; a 1-D array is interpolated in Y.
+        _p = np.load(cfg.init_psi)
+        if _p.ndim == 1:
+            _yg = np.linspace(0.0, 1.0, len(case["y"]))
+            if _p.size != _yg.size:
+                _p = np.interp(_yg, np.linspace(0.0, 1.0, _p.size), _p)
+        model.set_base(_p)
+        with torch.no_grad():
+            model.head.weight.zero_()
+            model.head.bias.zero_()
+        print(f"[init] psi base from {cfg.init_psi}: "
+              f"[{float(np.min(_p)):.3f},{float(np.max(_p)):.3f}], head reset", flush=True)
     for outer in range(cfg.outer_max):
         h_hist.append(h.copy())
         if getattr(cfg, "textured", False) and getattr(cfg, "texture_ramp", False):
@@ -793,6 +895,10 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
             "outer": outer,
             "load": rel,
             "film_inc": film_inc,
+            "residual_H_mm": film_inc * cfg.sigma * 1.0e3,
+            "h_def_mm": float(np.max(np.abs(h - case["h0"]))) * cfg.sigma * 1.0e3,
+            "h_def_inc_mm": (float(applied) * cfg.sigma * 1.0e3
+                             if np.isfinite(applied) else float("inf")),
             "press_inc": press_inc,
             "mu": mu,
             "kappa": float(np.max(np.abs(kappa))),
@@ -905,14 +1011,25 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
             film_gate_steps += 1
             beta = best_beta
             shrink_streak = 0
-            step = beta * delta_big_h
-            peak = float(np.max(np.abs(step)))
-            capped = peak > cfg.h_step_max > 0.0
-            if capped:
-                step = step * (cfg.h_step_max / peak)
-            h = np.clip(h + step, case["gw"].h_grid[0], cfg.h_max)
-            applied = float(np.max(np.abs(step)))
+            if cfg.film_substeps > 0:
+                h, applied, residual_sub, capped, h_change_sub, sub_trace = film_subrelax(
+                    cfg, case, pf, h, cfg.film_sub_beta, cfg.film_substeps)
+                record["sub_residual"] = residual_sub
+                record["sub_h_change_mm"] = h_change_sub * cfg.sigma * 1.0e3
+                record["sub_trace"] = sub_trace
+                film_inc = residual_sub
+            else:
+                step = beta * delta_big_h
+                peak = float(np.max(np.abs(step)))
+                capped = peak > cfg.h_step_max > 0.0
+                if capped:
+                    step = step * (cfg.h_step_max / peak)
+                h = np.clip(h + step, case["gw"].h_grid[0], cfg.h_max)
+                applied = float(np.max(np.abs(step)))
             record["action"] = "film_gate"
+            record["residual_H_mm"] = film_inc * cfg.sigma * 1.0e3
+            record["h_def_mm"] = float(np.max(np.abs(h - case["h0"]))) * cfg.sigma * 1.0e3
+            record["h_def_inc_mm"] = applied * cfg.sigma * 1.0e3
             record["beta"] = beta
             record["applied"] = applied
             record["trust"] = capped
@@ -950,12 +1067,21 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
                 flush=True,
             )
 
-        # film_inc is the *unrelaxed* compliance response and is permanently far
-        # above film_tol here (≈2.3 vs 0.05), so it is kept as a diagnostic only.
-        # He et al. step (3) stops the film iteration at h_def <= 0.01 mm; when that
-        # holds, the film is converged even if the damped step is below applied_tol.
-        hdef_ok = film_inc * cfg.sigma * 1.0e3 <= cfg.hdef_tol_m * 1.0e3
-        film_ok = rel <= cfg.load_tol and (applied <= cfg.applied_tol or hdef_ok)
+        # Three distinct quantities (do not conflate them):
+        #   residual_H = film_inc            unrelaxed C(pf+pasp-psc)/sigma
+        #   h_def      = max|h-h0|*sigma     accumulated normal deformation
+        #   h_def_inc  = applied*sigma       actual film change in the last outer
+        # He's 0.01 mm h_def threshold applies to residual_H (the unrelaxed
+        # compliance response).  h_def/h_def_inc are recorded diagnostics only;
+        # an optional stricter residual gate may be set separately.
+        h_def_m = float(np.max(np.abs(h - case["h0"]))) * cfg.sigma
+        h_def_inc_m = float(applied) * cfg.sigma if np.isfinite(applied) else float("inf")
+        residual_m = film_inc * cfg.sigma
+        # He's h_def is exactly this unrelaxed compliance response.
+        hdef_ok = residual_m <= cfg.hdef_tol_m
+        strict_ok = (cfg.strict_residual_tol_m is None
+                     or residual_m <= cfg.strict_residual_tol_m)
+        film_ok = rel <= cfg.load_tol and hdef_ok and strict_ok
         film_branch_ran = not film_ok
         if film_branch_ran:
             if rel <= cfg.load_tol:
@@ -1036,10 +1162,21 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
                     beta = beta_hat
                     record["load_after"] = rel_hat
             prev_film_inc = film_inc
-            step, capped = damped_film_step(delta_big_h, beta, cfg.h_step_max)
-            h = np.clip(h + step, case["gw"].h_grid[0], cfg.h_max)
-            applied = float(np.max(np.abs(step)))
+            if cfg.film_substeps > 0:
+                h, applied, residual_sub, capped, h_change_sub, sub_trace = film_subrelax(
+                    cfg, case, pf, h, cfg.film_sub_beta, cfg.film_substeps)
+                record["sub_residual"] = residual_sub
+                record["sub_h_change_mm"] = h_change_sub * cfg.sigma * 1.0e3
+                record["sub_trace"] = sub_trace
+                film_inc = residual_sub
+            else:
+                step, capped = damped_film_step(delta_big_h, beta, cfg.h_step_max)
+                h = np.clip(h + step, case["gw"].h_grid[0], cfg.h_max)
+                applied = float(np.max(np.abs(step)))
             record["action"] = "film"
+            record["residual_H_mm"] = film_inc * cfg.sigma * 1.0e3
+            record["h_def_mm"] = float(np.max(np.abs(h - case["h0"]))) * cfg.sigma * 1.0e3
+            record["h_def_inc_mm"] = applied * cfg.sigma * 1.0e3
             record["beta"] = beta
             record["applied"] = applied
             record["trust"] = capped
@@ -1246,8 +1383,13 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
         record["delta_mu"] = abs(mu_target - mu)
         dT_eq = abs(mu_target - mu) / max(cfg.beta * mu, 1.0e-30)
         film_inc_mm = film_inc * cfg.sigma * 1.0e3
+        h_def_mm = float(np.max(np.abs(h - case["h0"]))) * cfg.sigma * 1.0e3
+        h_def_inc_mm = float(applied) * cfg.sigma * 1.0e3 if np.isfinite(applied) else float("inf")
         record["dT_eq"] = dT_eq
         record["film_inc_mm"] = film_inc_mm
+        record["h_def_mm"] = h_def_mm
+        record["h_def_inc_mm"] = h_def_inc_mm
+        record["residual_H_mm"] = film_inc_mm
         mu_new = float(np.clip(
             (1.0 - cfg.mu_relax) * mu + cfg.mu_relax * mu_target,
             cfg.mu_min, cfg.mu_ref,
@@ -1279,9 +1421,12 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
                 flush=True,
             )
             continue
-        # He et al. step (3): stop when h_def <= 0.01 mm; step (4): dT <= 1 C.
+        # He et al. step (3): stop when the actual deformation increment
+        # h_def_inc <= 0.01 mm; the unrelaxed residual_H is required separately.
         he_ok = (dT_eq <= cfg.temperature_tol_C
                  and film_inc_mm <= cfg.hdef_tol_m * 1.0e3
+                 and (cfg.strict_residual_tol_m is None
+                      or film_inc_mm <= cfg.strict_residual_tol_m * 1.0e3)
                  and rel_after <= cfg.load_tol)
         strict_ok = (press_inc <= cfg.press_tol
                      and dh <= cfg.dh_tol
@@ -1294,7 +1439,7 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
             suffix = " + strict)" if cfg.strict_stop else ")"
             print(
                 f"[{outer:02d}] thermal converged (He criteria{suffix}: "
-                f"h_def={film_inc_mm:.4f} mm <= {cfg.hdef_tol_m * 1e3:g} mm, "
+                f"h_def(residual_H)={film_inc_mm:.4f} mm <= {cfg.hdef_tol_m * 1e3:g} mm, "
                 f"dT={dT_eq:.3f} C <= {cfg.temperature_tol_C:g} C, "
                 f"T={temperature:.2f} C, mu={mu:.4f}, load={rel_after:.2e}, "
                 f"Q={record['q_ring_mm3s']:.1f} mm3/s",
@@ -1431,6 +1576,16 @@ def math_exp(x: float) -> float:
 def build_config(args) -> Config:
     cfg = Config()
     cfg.n_x = args.nx
+    if getattr(args, "y_features", None) is not None:
+        cfg.y_features = args.y_features
+    if getattr(args, "y_modes", None) is not None:
+        cfg.y_modes = int(args.y_modes)
+    _bl = getattr(args, "y_bl_scales", "") or ""
+    cfg.y_bl_scales = tuple(float(s) for s in _bl.split(",") if s.strip())
+    cfg.flux_form = getattr(args, "flux_form", False)
+    cfg.q_flux_init = getattr(args, "q_flux_init", None)
+    cfg.q_flux_freeze = getattr(args, "q_flux_freeze", False)
+    cfg.grad_clip = getattr(args, "grad_clip", 0.0)
     cfg.inner_steps = args.inner_steps
     cfg.warm_steps = args.warm_steps
     cfg.inner_passes = args.inner_passes
@@ -1441,6 +1596,8 @@ def build_config(args) -> Config:
     cfg.beta_max = args.beta_max
     cfg.beta_min = getattr(args, "beta_min", cfg.beta_min)
     cfg.h_step_max = args.h_step_max
+    cfg.film_substeps = getattr(args, "film_substeps", cfg.film_substeps)
+    cfg.film_sub_beta = getattr(args, "film_sub_beta", cfg.film_sub_beta)
     cfg.omega_t = args.omega_t
     cfg.angle_step_max = args.angle_step_max
     cfg.press_tol = args.press_tol
@@ -1448,6 +1605,11 @@ def build_config(args) -> Config:
     cfg.init_weights = getattr(args, "init_weights", "")
     cfg.init_state = getattr(args, "init_state", "")
     cfg.init_mu = getattr(args, "init_mu", None)
+    cfg.init_psi = getattr(args, "init_psi", "")
+    if getattr(args, "mu_beta", None) == 0 and cfg.init_mu is not None:
+        # Isothermal: keep mu at the initial value; otherwise mu_target would
+        # snap back to mu_ref and the thermal block would "heat" for no reason.
+        cfg.mu_ref = float(cfg.init_mu)
     if getattr(args, "mu_beta", None) is not None:
         cfg.beta = args.mu_beta
     cfg.freeze_angle = getattr(args, "freeze_angle", False)
@@ -1460,6 +1622,8 @@ def build_config(args) -> Config:
     cfg.temperature_tol_C = getattr(args, "temp_tol_c", cfg.temperature_tol_C)
     cfg.strict_stop = getattr(args, "strict_stop", False)
     cfg.hdef_tol_m = getattr(args, "hdef_tol_mm", cfg.hdef_tol_m * 1e3) * 1e-3
+    if getattr(args, "strict_residual_tol_mm", None) is not None:
+        cfg.strict_residual_tol_m = float(args.strict_residual_tol_mm) * 1e-3
     cfg.front_y1 = getattr(args, "front_y1", 0.20)
     cfg.front_y2 = getattr(args, "front_y2", 0.88)
     cfg.front_w = getattr(args, "front_w", 0.05)
@@ -1472,6 +1636,8 @@ def build_config(args) -> Config:
     cfg.update_angle_every = getattr(args, "update_angle_every", True)
     cfg.kappa_tol = getattr(args, "kappa_tol", cfg.kappa_tol)
     cfg.kappa_mode = getattr(args, "kappa_mode", cfg.kappa_mode)
+    cfg.kappa_smooth = getattr(args, "kappa_smooth", 0)
+    cfg.kappa_max = getattr(args, "kappa_max", 0.0)
     cfg.mu_relax = getattr(args, "mu_relax", cfg.mu_relax)
     cfg.mu_min = getattr(args, "mu_min", cfg.mu_min)
     cfg.mu_tol = getattr(args, "mu_tol", cfg.mu_tol)
@@ -1480,8 +1646,14 @@ def build_config(args) -> Config:
     cfg.qy_weight = getattr(args, "qy_weight", cfg.qy_weight)
     cfg.full_film = getattr(args, "full_film", False)
     cfg.pde_weight = getattr(args, "pde_weight", cfg.pde_weight)
+    if getattr(args, "lr_start", None) is not None:
+        cfg.lr_start = float(args.lr_start)
+    if getattr(args, "lr_end", None) is not None:
+        cfg.lr_end = float(args.lr_end)
     if getattr(args, "res_tol", None) is not None:
         cfg.res_tol = float(args.res_tol)
+    if getattr(args, "post_tilt_res_gate", None) is not None:
+        cfg.post_tilt_res_gate = float(args.post_tilt_res_gate)
     cfg.loss_balance = getattr(args, "loss_balance", cfg.loss_balance) or cfg.loss_balance
     cfg.balance_w_min = getattr(args, "balance_w_min", cfg.balance_w_min)
     cfg.balance_w_max = getattr(args, "balance_w_max", cfg.balance_w_max)
@@ -1492,7 +1664,10 @@ def build_config(args) -> Config:
     cfg.colloc_max_rounds = getattr(args, "colloc_max_rounds", cfg.colloc_max_rounds)
     cfg.colloc_max_points = getattr(args, "colloc_max_points", cfg.colloc_max_points)
     cfg.colloc_min_steps = getattr(args, "colloc_min_steps", cfg.colloc_min_steps)
+    cfg.colloc_bl_frac = getattr(args, "colloc_bl_frac", cfg.colloc_bl_frac)
     cfg.h_c = getattr(args, "h_c", cfg.h_c)
+    if getattr(args, "eta", None) is not None:
+        cfg.eta = float(args.eta)
     if getattr(args, "open_steps", None) is not None:
         cfg.open_steps = args.open_steps
     cfg.textured = getattr(args, "textured", False)
@@ -1522,10 +1697,26 @@ def main():
     parser.add_argument("--outer-max", type=int, default=150, help="outer-loop ceiling; the stall exits truncate it earlier")
     parser.add_argument("--lbfgs-steps", type=int, default=20, help="L-BFGS polish iters after each Adam pass; 0 disables")
     parser.add_argument("--nx", type=int, default=64)
+    parser.add_argument("--y-features", choices=["fourier", "raw", "hybrid"], default=None,
+                        help="Y input basis: fourier, raw, or hybrid (raw + low-frequency Y modes)")
+    parser.add_argument("--y-modes", type=int, default=None,
+                        help="number of low-frequency Y modes for --y-features hybrid")
+    parser.add_argument("--y-bl-scales", type=str, default="",
+                        help="comma-separated boundary-layer widths for exp(-(1-y)/d) features (e.g. 0.05,0.02)")
+    parser.add_argument("--flux-form", action="store_true",
+                        help="use the first-order (first-integral) residual for the axisymmetric full-film case")
+    parser.add_argument("--q-flux-init", type=float, default=None,
+                        help="initial value for the learnable constant flux (flux form)")
+    parser.add_argument("--q-flux-freeze", action="store_true",
+                        help="freeze the constant flux (recommended for the prescribed-kappa validation)")
+    parser.add_argument("--grad-clip", type=float, default=0.0,
+                        help="clip the global gradient norm before each Adam step (0 = off)")
     parser.add_argument("--omega-h", type=float, default=0.003, help="initial film under-relaxation β (monotone bound 1/|λ|max ≈ 0.003)")
     parser.add_argument("--beta-max", type=float, default=2.0e-3, help="ceiling for the β search / adapt_beta growth; measured coupled-loop stability ~2e-3 (the linear bound 0.0061 limit-cycles through the nonlinear GW stiffness)")
     parser.add_argument("--beta-min", type=float, default=1.0e-4, help="floor for the film under-relaxation β")
     parser.add_argument("--h-step-max", type=float, default=0.5, help="trust region on the applied ΔH, in units of σ")
+    parser.add_argument("--film-substeps", type=int, default=0, help="fixed-pf contact sub-iterations per outer (0 = legacy single step)")
+    parser.add_argument("--film-sub-beta", type=float, default=2.0e-3, help="damping for the film sub-iterations")
     parser.add_argument("--omega-t", type=float, default=1.0, help="tangential under-relaxation on u_t; 1.0 injects κ_eq in one step (it is a fixed point independent of κ)")
     parser.add_argument("--angle-step-max", type=float, default=0.5, help="cap on |Δθ| per outer step in radians; must not clamp the injected κ_eq ≈ 0.17")
     parser.add_argument("--press-tol", type=float, default=1.0e-2, help="‖ΔΨ‖_∞ outer gate, as a fraction of the Dirichlet span (Ψ ~ O(1))")
@@ -1534,6 +1725,10 @@ def main():
     parser.add_argument("--full-film", action="store_true", help="solve the full-film equation (F=1, psi=phi, theta=1; He Fig. b)")
     parser.add_argument("--pde-weight", type=float, default=1.0, help="fixed weight on the (6xi)-normalised PDE loss; <=0 restores the old cube-root sum")
     parser.add_argument("--res-tol", type=float, default=None, help="override cfg.res_tol (use a tiny value to force a smoke pass to train)")
+    parser.add_argument("--post-tilt-res-gate", type=float, default=None,
+                        help="override cfg.post_tilt_res_gate (outer film/angle gate after the texture tilts)")
+    parser.add_argument("--lr-start", type=float, default=None, help="override the Adam starting learning rate")
+    parser.add_argument("--lr-end", type=float, default=None, help="override the Adam ending learning rate")
     parser.add_argument("--loss-balance", choices=["cube", "rom"], default=None,
                         help="cube = legacy L^(1/3) scaling; rom = phase-fixed magnitude balancing per Rom (2023) §4.4.4")
     parser.add_argument("--balance-w-min", type=float, default=1.0e-8)
@@ -1546,6 +1741,8 @@ def main():
     parser.add_argument("--colloc-max-rounds", type=int, default=2)
     parser.add_argument("--colloc-max-points", type=int, default=60000)
     parser.add_argument("--colloc-min-steps", type=int, default=1000)
+    parser.add_argument("--colloc-bl-frac", type=float, default=0.0,
+                        help="extra collocation band fraction at Y=0 and Y=1 (0 = off)")
     parser.add_argument("--open-steps", type=int, default=None, help="steps in the post-tilt opening pass (default: cfg.open_steps=4000)")
     parser.add_argument("--textured", action="store_true", help="use the 2-D textured flow-field branch (h + groove)")
     parser.add_argument("--texture-depth-um", type=float, default=0.8)
@@ -1573,6 +1770,8 @@ def main():
     parser.add_argument("--mu-beta", type=float, default=None, help="viscosity-temperature coefficient; 0 = isothermal (mu stays at --init-mu)")
     parser.add_argument("--init-mu", type=float, default=None,
                         help="override the mu read from --init-state (the baseline npz stored the terminal target mu)")
+    parser.add_argument("--init-psi", type=str, default="",
+                        help="npy/txt file with a 1-D X-uniform pressure profile used as a warm-start base")
     parser.add_argument("--freeze-angle", dest="freeze_angle", action="store_true", default=False,
                         help="diagnostic He baseline: kappa=0, angle=90 deg, no tangential feedback")
     parser.add_argument("--kappa-uniform", type=float, default=None,
@@ -1583,9 +1782,13 @@ def main():
                         help="calibration of the normal influence matrix (He S6 log coefficient is 2x ours)")
     parser.add_argument("--tangential-scale", type=float, default=2.47,
                         help="calibration of the tangential influence matrix (He S7 ratio is pi^2 G/E* ~ 2.47)")
+    parser.add_argument("--strict-residual-tol-mm", type=float, default=None,
+                        help="optional stricter threshold on the unrelaxed C(pf+pasp-psc) residual, in mm; NOT He's h_def")
     parser.add_argument("--hdef-tol-mm", type=float, default=0.01,
                         help="He step (3) normal-deformation convergence: h_def <= 0.01 mm")
     parser.add_argument("--h-c", type=float, default=200.0, help="He S10 heat transfer coefficient for the lubricant, W/(m^2*K)")
+    parser.add_argument("--eta", type=float, default=None,
+                        help="override cfg.eta (asperity density, 1/m^2)")
     parser.add_argument("--temp-tol-c", type=float, default=1.0,
                         help="He step (4) temperature convergence: dT <= 1 C")
     parser.add_argument("--strict-stop", action="store_true", default=False,
@@ -1603,6 +1806,10 @@ def main():
                         help="kappa error threshold to apply an angle update (lower = continuous evolution)")
     parser.add_argument("--kappa-mode", choices=["local", "effective"], default="local",
                         help="local = pointwise du_t/dy; effective = contact-averaged slope (He u_t figure)")
+    parser.add_argument("--kappa-smooth", type=int, default=0,
+                        help="moving-average window (odd) applied to local kappa; 0/1 = off")
+    parser.add_argument("--kappa-max", type=float, default=0.0,
+                        help="clip |kappa| to this value after smoothing; 0 = off")
     parser.add_argument("--front-pass-res", type=float, default=2.0e-3,
                         help="pass-level early-stop for pinn-front (outer gate is --front-stop-res)")
     parser.add_argument("--dh-tol", type=float, default=0.05,

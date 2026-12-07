@@ -1,0 +1,117 @@
+[init] added 3 boundary-layer feature columns (zero-init), kept 34 base columns
+[init] weights from outputs/full_workflow_pos/pinn_final.pt
+[init] state from outputs/he_prescribed/step1_fields.npz: h[1.266,4.329] angle[82.0,115.3]deg mu=0.04654
+H0 in [1.266, 4.329] (11 of 241 nodes have H<0.75, outside the flow-factor fit; 11 sit under the fluid floor H=0.75). p_asp(H=0) = 10.581 MPa, p_asp(H=-2.0) = 76.557 MPa, psc peak 5.120 MPa, nodes pinned at the contact-table floor: 0. GW keeps nominal H (table down to -2, interference OK); Reynolds/Patir–Cheng use clip(H, 0.75, 12) so φ_x/φ_fp stay positive (zeros ≈ 0.39 / 0.66). Nodes under the fluid floor are contact-dominated — average-flow φ is a flat model assumption there, not extrapolated physical Patir–Cheng.
+L_h = 230.0 mm; viscosity follows the bulk temperature.
+device: cuda (NVIDIA GeForce RTX 4090)
+film step β starts at 0.003, search ceiling 0.002 (linear-stability limit 2/|λ|max ≈ 0.0061), applied ||ΔH||_∞ ≤ 0.05; the load and ||ΔH||_∞ checks use the undamped step.
+[init] q_flux = 6.6000 (freeze=True)
+outer 1/6 pass 1/2 balance(rom): L_pde=5.349e+00 w_per=1.000e+00 w_bc=1.000e+00
+outer 1/6 pass 1/2 step 1/2000 loss=5.349e+00 L_pde=5.349e+00 L_per=3.104e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-01 lr=3.000e-04 psi_max=1.946e+00 psi_std_x=1.268e-06 res_scaled=6.859e+00 grad_norm=7.976e+00 theta_min=1.0000 cav=0.0%
+outer 1/6 pass 1/2 step 250/2000 loss=4.777e+00 L_pde=4.777e+00 L_per=2.311e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=8.767e-02 lr=2.664e-04 psi_max=2.902e+00 psi_std_x=3.421e-04 res_scaled=7.622e+00 grad_norm=2.022e+00 theta_min=1.0000 cav=0.0%
+outer 1/6 pass 1/2 step 500/2000 loss=4.601e+00 L_pde=4.601e+00 L_per=3.331e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=7.529e-02 lr=2.326e-04 psi_max=3.251e+00 psi_std_x=3.662e-04 res_scaled=8.350e+00 grad_norm=4.338e+00 theta_min=1.0000 cav=0.0%
+outer 1/6 pass 1/2 step 750/2000 loss=9.209e-01 L_pde=9.209e-01 L_per=1.434e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=6.291e-02 lr=1.988e-04 psi_max=3.430e+00 psi_std_x=2.315e-04 res_scaled=3.924e+00 grad_norm=1.003e+01 theta_min=1.0000 cav=0.0%
+outer 1/6 pass 1/2 step 1000/2000 loss=4.744e-01 L_pde=4.744e-01 L_per=6.007e-07 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=5.052e-02 lr=1.651e-04 psi_max=3.288e+00 psi_std_x=1.545e-04 res_scaled=1.628e+00 grad_norm=1.218e+01 theta_min=1.0000 cav=0.0%
+outer 1/6 pass 1/2 step 1250/2000 loss=4.236e-01 L_pde=4.236e-01 L_per=2.090e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=3.814e-02 lr=1.313e-04 psi_max=3.320e+00 psi_std_x=3.028e-04 res_scaled=1.685e+00 grad_norm=1.593e+01 theta_min=1.0000 cav=0.0%
+outer 1/6 pass 1/2 step 1500/2000 loss=3.207e-01 L_pde=3.207e-01 L_per=2.376e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=2.576e-02 lr=9.753e-05 psi_max=3.338e+00 psi_std_x=3.445e-04 res_scaled=1.152e+00 grad_norm=1.722e+01 theta_min=1.0000 cav=0.0%
+outer 1/6 pass 1/2 step 1750/2000 loss=2.122e-01 L_pde=2.122e-01 L_per=2.312e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.338e-02 lr=6.377e-05 psi_max=3.364e+00 psi_std_x=3.566e-04 res_scaled=1.099e+00 grad_norm=2.721e+01 theta_min=1.0000 cav=0.0%
+outer 1/6 pass 1/2 step 2000/2000 loss=9.457e-02 L_pde=9.457e-02 L_per=1.639e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-03 lr=3.000e-05 psi_max=3.366e+00 psi_std_x=3.057e-04 res_scaled=1.042e+00 grad_norm=2.764e+01 theta_min=1.0000 cav=0.0%
+outer 1/6 pass 1/2 colloc refine 1/1: 0 -> 17536 extra points
+[00] inner res=1.042e+00 > 1.000e-02 psi_max=3.366e+00 psi_std_x=3.033e-04 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+outer 1/6 pass 2/2 colloc: 17536 extra PDE points (base 15424)
+outer 1/6 pass 2/2 balance(rom): L_pde=3.455e+01 w_per=1.000e+00 w_bc=1.000e+00
+outer 1/6 pass 2/2 step 1/2000 loss=3.455e+01 L_pde=3.455e+01 L_per=1.635e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-03 lr=3.000e-05 psi_max=3.365e+00 psi_std_x=3.054e-04 res_scaled=2.520e-01 grad_norm=4.239e+02 theta_min=1.0000 cav=0.0%
+outer 1/6 pass 2/2 residual blew up to 2.537e+00 at step 8; restore best res=2.520e-01 and stop this pass
+[00] inner res=2.520e-01 > 1.000e-02 psi_max=3.365e+00 psi_std_x=3.030e-04 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+[00] q_spread=1.563e+00 (tol 1e+09)
+[00] film held (fluid-only): load=1.013e-01 res=2.520e-01 q_spread=1.563e+00 depth=0.8um; h/mu frozen
+outer 2/6 pass 1/2 colloc: 17536 extra PDE points (base 15424)
+outer 2/6 pass 1/2 balance(rom): L_pde=3.455e+01 w_per=1.000e+00 w_bc=1.000e+00
+outer 2/6 pass 1/2 step 1/2000 loss=3.455e+01 L_pde=3.455e+01 L_per=1.635e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-03 lr=3.000e-05 psi_max=3.365e+00 psi_std_x=3.054e-04 res_scaled=2.520e-01 grad_norm=4.239e+02 theta_min=1.0000 cav=0.0%
+outer 2/6 pass 1/2 residual blew up to 2.537e+00 at step 8; restore best res=2.520e-01 and stop this pass
+[01] inner res=2.520e-01 > 1.000e-02 psi_max=3.365e+00 psi_std_x=3.030e-04 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+outer 2/6 pass 2/2 colloc: 17536 extra PDE points (base 15424)
+outer 2/6 pass 2/2 balance(rom): L_pde=3.455e+01 w_per=1.000e+00 w_bc=1.000e+00
+outer 2/6 pass 2/2 step 1/2000 loss=3.455e+01 L_pde=3.455e+01 L_per=1.635e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-03 lr=3.000e-05 psi_max=3.365e+00 psi_std_x=3.054e-04 res_scaled=2.520e-01 grad_norm=4.239e+02 theta_min=1.0000 cav=0.0%
+outer 2/6 pass 2/2 residual blew up to 2.537e+00 at step 8; restore best res=2.520e-01 and stop this pass
+[01] inner res=2.520e-01 > 1.000e-02 psi_max=3.365e+00 psi_std_x=3.030e-04 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+[01] q_spread=1.563e+00 (tol 1e+09)
+[01] film held (fluid-only): load=1.013e-01 res=2.520e-01 q_spread=1.563e+00 depth=0.8um; h/mu frozen
+outer 3/6 pass 1/2 colloc: 17536 extra PDE points (base 15424)
+outer 3/6 pass 1/2 balance(rom): L_pde=3.455e+01 w_per=1.000e+00 w_bc=1.000e+00
+outer 3/6 pass 1/2 step 1/2000 loss=3.455e+01 L_pde=3.455e+01 L_per=1.635e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-03 lr=3.000e-05 psi_max=3.365e+00 psi_std_x=3.054e-04 res_scaled=2.520e-01 grad_norm=4.239e+02 theta_min=1.0000 cav=0.0%
+outer 3/6 pass 1/2 residual blew up to 2.537e+00 at step 8; restore best res=2.520e-01 and stop this pass
+[02] inner res=2.520e-01 > 1.000e-02 psi_max=3.365e+00 psi_std_x=3.030e-04 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+outer 3/6 pass 2/2 colloc: 17536 extra PDE points (base 15424)
+outer 3/6 pass 2/2 balance(rom): L_pde=3.455e+01 w_per=1.000e+00 w_bc=1.000e+00
+outer 3/6 pass 2/2 step 1/2000 loss=3.455e+01 L_pde=3.455e+01 L_per=1.635e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-03 lr=3.000e-05 psi_max=3.365e+00 psi_std_x=3.054e-04 res_scaled=2.520e-01 grad_norm=4.239e+02 theta_min=1.0000 cav=0.0%
+outer 3/6 pass 2/2 residual blew up to 2.537e+00 at step 8; restore best res=2.520e-01 and stop this pass
+[02] inner res=2.520e-01 > 1.000e-02 psi_max=3.365e+00 psi_std_x=3.030e-04 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+[02] q_spread=1.563e+00 (tol 1e+09)
+[02] film held (fluid-only): load=1.013e-01 res=2.520e-01 q_spread=1.563e+00 depth=0.8um; h/mu frozen
+outer 4/6 pass 1/2 colloc: 17536 extra PDE points (base 15424)
+outer 4/6 pass 1/2 balance(rom): L_pde=3.455e+01 w_per=1.000e+00 w_bc=1.000e+00
+outer 4/6 pass 1/2 step 1/2000 loss=3.455e+01 L_pde=3.455e+01 L_per=1.635e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-03 lr=3.000e-05 psi_max=3.365e+00 psi_std_x=3.054e-04 res_scaled=2.520e-01 grad_norm=4.239e+02 theta_min=1.0000 cav=0.0%
+outer 4/6 pass 1/2 residual blew up to 2.537e+00 at step 8; restore best res=2.520e-01 and stop this pass
+[03] inner res=2.520e-01 > 1.000e-02 psi_max=3.365e+00 psi_std_x=3.030e-04 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+outer 4/6 pass 2/2 colloc: 17536 extra PDE points (base 15424)
+outer 4/6 pass 2/2 balance(rom): L_pde=3.455e+01 w_per=1.000e+00 w_bc=1.000e+00
+outer 4/6 pass 2/2 step 1/2000 loss=3.455e+01 L_pde=3.455e+01 L_per=1.635e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-03 lr=3.000e-05 psi_max=3.365e+00 psi_std_x=3.054e-04 res_scaled=2.520e-01 grad_norm=4.239e+02 theta_min=1.0000 cav=0.0%
+outer 4/6 pass 2/2 residual blew up to 2.537e+00 at step 8; restore best res=2.520e-01 and stop this pass
+[03] inner res=2.520e-01 > 1.000e-02 psi_max=3.365e+00 psi_std_x=3.030e-04 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+[03] q_spread=1.563e+00 (tol 1e+09)
+[03] film held (fluid-only): load=1.013e-01 res=2.520e-01 q_spread=1.563e+00 depth=0.8um; h/mu frozen
+outer 5/6 pass 1/2 colloc: 17536 extra PDE points (base 15424)
+outer 5/6 pass 1/2 balance(rom): L_pde=3.455e+01 w_per=1.000e+00 w_bc=1.000e+00
+outer 5/6 pass 1/2 step 1/2000 loss=3.455e+01 L_pde=3.455e+01 L_per=1.635e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-03 lr=3.000e-05 psi_max=3.365e+00 psi_std_x=3.054e-04 res_scaled=2.520e-01 grad_norm=4.239e+02 theta_min=1.0000 cav=0.0%
+outer 5/6 pass 1/2 residual blew up to 2.537e+00 at step 8; restore best res=2.520e-01 and stop this pass
+[04] inner res=2.520e-01 > 1.000e-02 psi_max=3.365e+00 psi_std_x=3.030e-04 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+outer 5/6 pass 2/2 colloc: 17536 extra PDE points (base 15424)
+outer 5/6 pass 2/2 balance(rom): L_pde=3.455e+01 w_per=1.000e+00 w_bc=1.000e+00
+outer 5/6 pass 2/2 step 1/2000 loss=3.455e+01 L_pde=3.455e+01 L_per=1.635e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-03 lr=3.000e-05 psi_max=3.365e+00 psi_std_x=3.054e-04 res_scaled=2.520e-01 grad_norm=4.239e+02 theta_min=1.0000 cav=0.0%
+outer 5/6 pass 2/2 residual blew up to 2.537e+00 at step 8; restore best res=2.520e-01 and stop this pass
+[04] inner res=2.520e-01 > 1.000e-02 psi_max=3.365e+00 psi_std_x=3.030e-04 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+[04] q_spread=1.563e+00 (tol 1e+09)
+[04] film held (fluid-only): load=1.013e-01 res=2.520e-01 q_spread=1.563e+00 depth=0.8um; h/mu frozen
+outer 6/6 pass 1/2 colloc: 17536 extra PDE points (base 15424)
+outer 6/6 pass 1/2 balance(rom): L_pde=3.455e+01 w_per=1.000e+00 w_bc=1.000e+00
+outer 6/6 pass 1/2 step 1/2000 loss=3.455e+01 L_pde=3.455e+01 L_per=1.635e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-03 lr=3.000e-05 psi_max=3.365e+00 psi_std_x=3.054e-04 res_scaled=2.520e-01 grad_norm=4.239e+02 theta_min=1.0000 cav=0.0%
+outer 6/6 pass 1/2 residual blew up to 2.537e+00 at step 8; restore best res=2.520e-01 and stop this pass
+[05] inner res=2.520e-01 > 1.000e-02 psi_max=3.365e+00 psi_std_x=3.030e-04 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+outer 6/6 pass 2/2 colloc: 17536 extra PDE points (base 15424)
+outer 6/6 pass 2/2 balance(rom): L_pde=3.455e+01 w_per=1.000e+00 w_bc=1.000e+00
+outer 6/6 pass 2/2 step 1/2000 loss=3.455e+01 L_pde=3.455e+01 L_per=1.635e-06 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-03 lr=3.000e-05 psi_max=3.365e+00 psi_std_x=3.054e-04 res_scaled=2.520e-01 grad_norm=4.239e+02 theta_min=1.0000 cav=0.0%
+outer 6/6 pass 2/2 residual blew up to 2.537e+00 at step 8; restore best res=2.520e-01 and stop this pass
+[05] inner res=2.520e-01 > 1.000e-02 psi_max=3.365e+00 psi_std_x=3.030e-04 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+[05] q_spread=1.563e+00 (tol 1e+09)
+[05] film held (fluid-only): load=1.013e-01 res=2.520e-01 q_spread=1.563e+00 depth=0.8um; h/mu frozen
+outer iteration reached outer_max before the stopping tests were all met
+[final] flow/torque/heat computed at the stopped state: Q=298.983 mm^3/s M=3.560e+04 N·m T=35.26 C mu_solved=0.0465 | thermal NOT converged (mu_target=0.0625)
+figure CJK font: Noto Sans CJK JP (/data/JSMCX04/BSX-PINN/16/fonts/NotoSansCJK-Regular.ttc)
+未写出（对应的量还没有算到）：温度与粘度
+图已写入 outputs/he_flux3/figures
+CSV 已写入 outputs/he_flux3/csv
+  01_axial_gap_pressure.png
+  14_load_split.png
+  02_psi_theta.png
+  03_texture.png
+  04_traction.png
+  10_film_pressure_from_psi.png
+  11_asperity_pressure_gw.png
+  12_flow_factors_unrotated.png
+  13_flow_factors_rotated.png
+  05_axial_flow.png
+  06_outer_history.png
+  09_inner_convergence.png
+  08_leakage_torque.png
+  01_axial_gap_pressure.csv
+  14_load_split.csv
+  02_psi_theta.csv
+  03_texture.csv
+  04_traction.csv
+  05_axial_flow.csv
+  12_flow_factors.csv
+  06_outer_history.csv
+  08_leakage_torque.csv
+  09_inner_convergence.csv
+训练总时间: 67.9 s (0h 01m 07.9s)
