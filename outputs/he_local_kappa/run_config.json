@@ -1,0 +1,9 @@
+{
+  "qy_weight": "IGNORED",
+  "qy_note": "qy loss physically removed from pinn.py on 2026-12-08; q_spread is diagnostic only and never enters the objective or the angle gate",
+  "mu_beta": 0.0,
+  "init_mu": 0.044,
+  "res_tol": 0.02,
+  "post_tilt_res_gate": 0.02,
+  "kappa_uniform": null
+}

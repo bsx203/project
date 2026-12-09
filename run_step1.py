@@ -42,7 +42,7 @@ from physics import (
     temperature_rise,
     texture_angle,
 )
-from pinn import LipPINN, axial_derivative_means, axial_pressure, train_inner
+from pinn import LipPINN, _Adam, _grad, axial_derivative_means, axial_pressure, train_inner
 from jfo_seed import jfo_profile, jfo_summary
 from ref2d_tex import groove_profile
 from plots import save_figures
@@ -236,19 +236,33 @@ def model_flux(cfg, model, h, angle, mu: float, device=None):
     kyy = fields["kyy"].reshape(shape)
     kxy = fields["kxy"].reshape(shape)
     scy = fields["phi_scy"].reshape(shape)
-    q = -(kyy * cfg.aspect * psi_y + kxy * psi_x) + 6.0 * cfg.xi(mu) * scy
+    q_shear = 6.0 * cfg.xi(mu) * scy
+    q_pres = -(kyy * cfg.aspect * psi_y + kxy * psi_x)
+    q = q_pres + q_shear
     # He S2: Q_y = (σ³Δp/12μ) ∫_0^1 q_Y dX.  Integrate q_Y over the normalized
     # X ∈ [0,1] explicitly (trapezoidal rule).  X is periodic so q(1)=q(0); the
     # last sample is closed by appending q[:, 0] at X=1.
     q_np = q.detach().cpu().numpy()                     # (ny, nx)
     nx = q_np.shape[1]
-    q_closed = np.concatenate([q_np, q_np[:, :1]], axis=1)
-    qm = np.trapz(q_closed, np.linspace(0.0, 1.0, nx + 1), axis=1)  # ∫ q_Y dX
+    _x_int = np.linspace(0.0, 1.0, nx + 1)
+
+    def _integrate_x(field):
+        arr = field.detach().cpu().numpy()
+        closed = np.concatenate([arr, arr[:, :1]], axis=1)
+        return np.trapz(closed, _x_int, axis=1)         # ∫ f dX over one period
+
+    qm = _integrate_x(q)
+    qm_sh = _integrate_x(q_shear)
+    qm_pr = _integrate_x(q_pres)
     scale_p = cfg.sigma ** 3 * cfg.delta_p / (12.0 * mu)
     scale_r = scale_p * cfg.periods
     i_max = int(np.argmax(np.abs(qm)))
     flow = {
         "q_y": qm,
+        "q_shear": qm_sh,
+        "q_pres": qm_pr,
+        "q_ring_shear": float(qm_sh[0]) * scale_r,
+        "q_ring_pres": float(qm_pr[0]) * scale_r,
         "q_period": qm * scale_p,
         "q_period_y": qm * scale_p,
         "q_period_oil": float(qm[0]) * scale_p,
@@ -343,6 +357,142 @@ def load_reducing_beta(
     return best_beta, best_rel
 
 
+def pretrain_soft_bc(model, cfg: Config, device: str, target_npz: str,
+                     steps: int = 1000, lr: float = 1.0e-3,
+                     ckpt: str = "") -> float:
+    """Fit the soft-BC network to a hard-lift target field before the PDE phase.
+
+    The soft-BC ansatz phi = phi_scale*tanh(raw) starts at phi=0, so on a small
+    source it converges to the trivial near-constant solution.  Fitting the
+    already-solved hard-lift psi field first puts the network on the O(1)
+    baseline that the lift used to provide.
+
+    If `ckpt` is given, the target is the *smooth network output* of that
+    hard-lift checkpoint, not the sampled npz field: the sampled field carries
+    grid-scale noise whose autograd second derivatives would explode the PDE
+    residual (measured L_pde ~ 3.6e2 vs 2e-2 on the smooth target).
+    """
+    d = np.load(target_npz)
+    psi_t = np.asarray(d["psi"], dtype=float)
+    ny, nx = psi_t.shape
+    xg = np.linspace(0.0, 1.0, nx, endpoint=False)
+    yg = np.linspace(0.0, 1.0, ny)
+    xx, yy = np.meshgrid(xg, yg, indexing="xy")
+    xt = torch.tensor(xx.reshape(-1, 1), dtype=torch.float64, device=device).requires_grad_(True)
+    yt = torch.tensor(yy.reshape(-1, 1), dtype=torch.float64, device=device).requires_grad_(True)
+    tt = tyt = txt = tyyt = txxt = None
+    if ckpt:
+        tgt = LipPINN(cfg.hidden, cfg.depth, front=False,
+                      y_features=getattr(cfg, "y_features", "fourier"),
+                      y_modes=getattr(cfg, "y_modes", 4),
+                      y_bl_scales=getattr(cfg, "y_bl_scales", ())).double()
+        tgt.set_bounds(cfg.phi_oil, cfg.phi_mud)
+        tgt.set_full_film(True)
+        sd = torch.load(ckpt, map_location="cpu")
+        if "q_flux" not in sd:
+            sd["q_flux"] = torch.zeros(1, dtype=torch.float64)
+        tgt.load_state_dict(sd, strict=False)
+        tgt.to(device)
+        tgt.eval()
+        psi_s, _, _ = tgt(xt, yt, cfg.eps_end)
+        dyt = _grad(psi_s, yt)
+        dxt = _grad(psi_s, xt)
+        dyyt = _grad(dyt, yt)
+        dxxt = _grad(dxt, xt)
+        tt, tyt, txt, tyyt, txxt = [t.detach() for t in (psi_s, dyt, dxt, dyyt, dxxt)]
+        print(f"[pretrain] smooth value+derivative target from {ckpt}", flush=True)
+    else:
+        tt = torch.tensor(psi_t.reshape(-1, 1), dtype=torch.float64, device=device)
+    model.to(device)
+    opt = _Adam(model.parameters(), lr=lr)
+    loss = None
+    if tt is not None and tyt is not None:
+        s0 = torch.mean(tt ** 2).clamp_min(1.0e-12)
+        s1 = (torch.mean(tyt ** 2) + torch.mean(txt ** 2)).clamp_min(1.0e-12)
+        s2 = (torch.mean(tyyt ** 2) + torch.mean(txxt ** 2)).clamp_min(1.0e-12)
+        w1 = float(s0 / s1)
+        w2 = float(s0 / s2)
+        print(f"[pretrain] derivative weights w1={w1:.2e} w2={w2:.2e}", flush=True)
+    else:
+        w1 = w2 = 0.0
+    for step in range(int(steps)):
+        opt.zero_grad()
+        psi_s, _, _ = model(xt, yt, cfg.eps_end)
+        if w1 > 0.0:
+            dy = _grad(psi_s, yt)
+            dx = _grad(psi_s, xt)
+            dyy = _grad(dy, yt)
+            dxx = _grad(dx, xt)
+            loss = (torch.mean((psi_s - tt) ** 2)
+                    + w1 * (torch.mean((dy - tyt) ** 2) + torch.mean((dx - txt) ** 2))
+                    + w2 * (torch.mean((dyy - tyyt) ** 2) + torch.mean((dxx - txxt) ** 2)))
+        else:
+            loss = torch.mean((psi_s - tt) ** 2)
+        loss.backward()
+        opt.step()
+        if step == 0 or (step + 1) % 200 == 0:
+            print(f"[pretrain] step {step + 1}/{steps} loss={float(loss):.3e}", flush=True)
+    return 0.0 if loss is None else float(loss)
+
+
+def pretrain_penalty_self(model, cfg: Config, device: str,
+                          steps: int = 1000, lr: float = 1.0e-3) -> float:
+    """Self-distillation for --bc-penalty (no reference solution needed).
+
+    Removing the hard gate changes the ansatz from `lift + gate*raw` to
+    `lift + raw`.  A checkpoint trained under the gate has raw ~= (solution -
+    lift)/gate, which is O(1/gate) in the interior and unconstrained at the
+    boundary rows, so the un-gated field blows up (measured L_pde 8.5e4 vs
+    8.7e-5, psi_max 8.8 vs 1.9).
+
+    Fix: freeze the CURRENT hard-gate output (value + first/second derivatives)
+    as the target, then fit the penalty ansatz to it.  Step 0 therefore
+    reproduces the existing baseline exactly, and the network transitions
+    smoothly from the gate form to the penalty form.  Works in coupled runs
+    (local kappa) where no reference npz exists.
+    """
+    ny = int(cfg.n_y)
+    nx = int(getattr(cfg, "n_x", 64) or 64)
+    xg = np.linspace(0.0, 1.0, nx, endpoint=False)
+    yg = np.linspace(0.0, 1.0, ny)
+    xx, yy = np.meshgrid(xg, yg, indexing="xy")
+    xt = torch.tensor(xx.reshape(-1, 1), dtype=torch.float64, device=device).requires_grad_(True)
+    yt = torch.tensor(yy.reshape(-1, 1), dtype=torch.float64, device=device).requires_grad_(True)
+    model.to(device)
+    model.bc_penalty = False                       # target from the gate form
+    with torch.enable_grad():
+        psi_t, _, _ = model(xt, yt, cfg.eps_end)
+        dyt = _grad(psi_t, yt)
+        dxt = _grad(psi_t, xt)
+        dyyt = _grad(dyt, yt)
+        dxxt = _grad(dxt, xt)
+        tt, tyt, txt, tyyt, txxt = [t.detach() for t in (psi_t, dyt, dxt, dyyt, dxxt)]
+    s0 = torch.mean(tt ** 2).clamp_min(1.0e-12)
+    s1 = (torch.mean(tyt ** 2) + torch.mean(txt ** 2)).clamp_min(1.0e-12)
+    s2 = (torch.mean(tyyt ** 2) + torch.mean(txxt ** 2)).clamp_min(1.0e-12)
+    w1 = float(s0 / s1)
+    w2 = float(s0 / s2)
+    model.bc_penalty = True                        # fit the penalty ansatz
+    opt = _Adam(model.parameters(), lr=lr)
+    loss = None
+    for step in range(int(steps)):
+        opt.zero_grad()
+        psi_s, _, _ = model(xt, yt, cfg.eps_end)
+        dy = _grad(psi_s, yt)
+        dx = _grad(psi_s, xt)
+        dyy = _grad(dy, yt)
+        dxx = _grad(dx, xt)
+        loss = (torch.mean((psi_s - tt) ** 2)
+                + w1 * (torch.mean((dy - tyt) ** 2) + torch.mean((dx - txt) ** 2))
+                + w2 * (torch.mean((dyy - tyyt) ** 2) + torch.mean((dxx - txxt) ** 2)))
+        loss.backward()
+        opt.step()
+        if step == 0 or (step + 1) % 200 == 0:
+            print(f"[pretrain-penalty] step {step + 1}/{steps} loss={float(loss):.3e}", flush=True)
+    model.bc_penalty = True
+    return 0.0 if loss is None else float(loss)
+
+
 def solve(cfg: Config, device: str = "cpu") -> dict:
     t_wall0 = time.perf_counter()
     case = prepare(cfg)
@@ -352,9 +502,13 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
     model = LipPINN(cfg.hidden, cfg.depth, front=front,
                     y_features=getattr(cfg, "y_features", "fourier"),
                     y_modes=getattr(cfg, "y_modes", 4),
-                    y_bl_scales=getattr(cfg, "y_bl_scales", ())).double()
+                    y_bl_scales=getattr(cfg, "y_bl_scales", ()),
+                    y_only=getattr(cfg, "y_only", False)).double()
     model.set_bounds(cfg.phi_oil, cfg.phi_mud)
     model.set_full_film(getattr(cfg, "full_film", False))
+    model.soft_bc = bool(getattr(cfg, "soft_bc", False))
+    model.phi_scale = float(getattr(cfg, "phi_scale", 6.0))
+    model.bc_penalty = bool(getattr(cfg, "bc_penalty", False))
     if front and not getattr(cfg, "init_weights", ""):
         model.set_front_init(getattr(cfg, "front_y1", 0.20), getattr(cfg, "front_y2", 0.88),
                              getattr(cfg, "front_w", 0.05), 0.1)
@@ -469,6 +623,20 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
     shrink_streak = 0
     film_gate_steps = 0  # load-reducing film steps taken while the residual gate is closed
     cfg.out_dir.mkdir(parents=True, exist_ok=True)
+    # Provenance: the qy loss no longer exists in pinn.py.  Old scripts still
+    # pass --qy-weight (accepted but ignored); record that explicitly so a run
+    # can never be mistaken for one that optimised q_spread.
+    (cfg.out_dir / "run_config.json").write_text(json.dumps({
+        "qy_weight": "IGNORED",
+        "qy_note": ("qy loss physically removed from pinn.py on 2026-12-08; "
+                    "q_spread is diagnostic only and never enters the objective "
+                    "or the angle gate"),
+        "mu_beta": float(cfg.beta),
+        "init_mu": getattr(cfg, "init_mu", None),
+        "res_tol": float(cfg.res_tol),
+        "post_tilt_res_gate": float(cfg.post_tilt_res_gate),
+        "kappa_uniform": getattr(cfg, "kappa_uniform", None),
+    }, indent=2, default=str), encoding="utf-8")
 
     p_at_zero = float(case["gw"].pressure_of(0.0))
     print(
@@ -581,6 +749,19 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
             model.head.bias.zero_()
         print(f"[init] psi base from {cfg.init_psi}: "
               f"[{float(np.min(_p)):.3f},{float(np.max(_p)):.3f}], head reset", flush=True)
+    if getattr(cfg, "pretrain_softbc", "") and getattr(model, "soft_bc", False):
+        mse = pretrain_soft_bc(
+            model, cfg, device, cfg.pretrain_softbc,
+            steps=int(getattr(cfg, "pretrain_steps", 1000)),
+            lr=float(getattr(cfg, "pretrain_lr", 1.0e-3)),
+            ckpt=getattr(cfg, "pretrain_ckpt", ""))
+        print(f"[pretrain] soft-BC fit done: mse={mse:.3e}", flush=True)
+    if getattr(model, "bc_penalty", False) and int(getattr(cfg, "pretrain_penalty_steps", 0)) > 0:
+        mse = pretrain_penalty_self(
+            model, cfg, device,
+            steps=int(cfg.pretrain_penalty_steps),
+            lr=float(getattr(cfg, "pretrain_penalty_lr", 1.0e-3)))
+        print(f"[pretrain-penalty] self-distill done: loss={mse:.3e}", flush=True)
     for outer in range(cfg.outer_max):
         h_hist.append(h.copy())
         if getattr(cfg, "textured", False) and getattr(cfg, "texture_ramp", False):
@@ -908,6 +1089,13 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
             "h_nom_max": float(np.max(h)),
             **trained["report"],
         }
+        # Trace: peak pressure in MPa (psi is p/Δp) so p_max/Q can be tracked
+        # independent of Q itself.
+        record["p_max_MPa"] = float(record.get("psi_max", float("nan"))) * cfg.delta_p / 1.0e6
+        # Periodicity monitor (not a loss term): actual seam jumps, reported the
+        # same way as max|psi_bc - target| instead of only w_per.
+        record["per_psi_max"] = float(getattr(model, "_per_psi_max", float("nan")))
+        record["per_dpsi_max"] = float(getattr(model, "_per_dpsi_max", float("nan")))
         # Steady periodic continuity: the X-mean axial flux must be independent
         # of Y.  res<=2e-2 alone does not enforce this (6xi ~ 1e3 admits an O(1)
         # first-integral error), so log it and gate angle updates on it.
@@ -958,9 +1146,19 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
             # for the original F-Phi model.  (Without this, --freeze-angle runs
             # sit at res~1.5e-2, never reach the film/thermal block, and stop on
             # the residual-stall exit.)
-            res_gate = cfg.front_stop_res
+            film_res_gate = cfg.front_stop_res
+            angle_res_gate = cfg.front_stop_res
         else:
-            res_gate = cfg.res_tol if not tilted else cfg.post_tilt_res_gate
+            # Two different gates.  H is allowed to move once the PDE is at the
+            # ordinary residual tolerance; only the *angle* needs the tight
+            # post-tilt gate.  Using post_tilt_res_gate for both (the old
+            # behaviour) froze the film branch forever whenever that gate was
+            # set below the attainable residual floor (e.g. 1e-3), so the
+            # mechanical/thermal block was never reached and mu never updated.
+            film_res_gate = cfg.res_tol
+            angle_res_gate = cfg.res_tol if not tilted else cfg.post_tilt_res_gate
+        res_gate = film_res_gate
+        angle_gate_ok = res_now <= angle_res_gate
         # Decouple the film/angle gate from the inner residual. The residual is a
         # function of H through the flow factors (A = φ_yy k² H³) and the shear
         # source 6ξ k ∂φ_scy/∂Y, so freezing H while waiting for res to fall below
@@ -1194,11 +1392,14 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
                 flush=True,
             )
             if (getattr(cfg, "update_angle_every", False)
-                    and not getattr(cfg, "freeze_angle", False)):
+                    and not getattr(cfg, "freeze_angle", False)
+                    and angle_gate_ok):
                 ut_n, kappa_n, angle_n, kerr, pre_a, dlt = tangential_update(
                     cfg, case, h, angle, mu, dp_dx, pasp, ut, kappa
                 )
-                if kerr > cfg.kappa_tol and record.get("q_spread", 1.0) <= cfg.qy_spread_tol:
+                # q_spread is diagnostic only (the qy loss was removed).  It
+                # degenerates when the net Q is near zero, so it must not gate κ.
+                if kerr > cfg.kappa_tol:
                     ut, kappa, angle = ut_n, kappa_n, angle_n
                     angle_prev_full = pre_a
                     # The angle just changed by a finite amount: the new shear
@@ -1284,7 +1485,8 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
             record["kappa_err"] = kappa_err
             pre_angle = angle.copy()
             angle_new = texture_angle(kappa_used, cfg.theta0)
-            if kappa_err > cfg.kappa_tol and record.get("q_spread", 1.0) <= cfg.qy_spread_tol:
+            # q_spread is diagnostic only (see the note in the film branch).
+            if kappa_err > cfg.kappa_tol:
                 delta = angle_new - angle
                 cap = cfg.angle_step_max
                 if cap > 0.0 and np.max(np.abs(delta)) > cap:
@@ -1321,12 +1523,14 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
             # The film branch already applied tangential_update for this outer.
             # If the film was already converged (branch skipped), do it here so a
             # viscosity change can still move κ.
-            if not film_branch_ran:
+            if not film_branch_ran and angle_gate_ok:
                 ut_n, kappa_n, angle_n, kerr, pre_a, dlt = tangential_update(
                     cfg, case, h, angle, mu, dp_dx, pasp, ut, kappa
                 )
                 record["kappa_err"] = kerr
-                if kerr > cfg.kappa_tol and record.get("q_spread", 1.0) <= cfg.qy_spread_tol:
+                # q_spread is diagnostic only (the qy loss was removed).  It
+                # degenerates when the net Q is near zero, so it must not gate κ.
+                if kerr > cfg.kappa_tol:
                     ut, kappa, angle = ut_n, kappa_n, angle_n
                     angle_prev_full = pre_a
                     # Reset the shear-source continuation: the next opening pass
@@ -1358,11 +1562,41 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
         q_y = flow["q_y"]
         torque = friction_torque(cfg, tau_f + tau_a, case["y"])
         q_ring = flow["q_ring"]
+        # q_spread is the conserved-quantity metric.  When it exceeds the
+        # tolerance (always the case once the qy constraint is removed and the
+        # net Q is a small residual of two large terms) the oil-side q_Y(0) is
+        # contaminated by the boundary layer; report the conserved Y-mean flux.
+        q_spread_now = float(record.get("q_spread", 0.0))
+        q_ring_mean = float(flow.get("q_ring_mean", q_ring))
+        record["q_ring_Y0_mm3s"] = q_ring * 1.0e9
+        if q_spread_now > cfg.qy_spread_tol:
+            print(
+                f"[{outer:02d}] [warn] q_spread={q_spread_now:.3e} > "
+                f"{cfg.qy_spread_tol:g}: Q uses the conserved Y-mean "
+                f"({q_ring_mean * 1.0e9:.2f}) not the oil-side "
+                f"({q_ring * 1.0e9:.2f}) mm^3/s",
+                flush=True,
+            )
+            q_ring = q_ring_mean
         power = torque * cfg.speed / cfg.radius
         rise = temperature_rise(cfg, power, q_ring)
         record["q_ring_mm3s"] = q_ring * 1.0e9
         record["torque"] = torque
         record["action"] = "mechanical"
+        # Trace: split the ring flow into its Couette (μ-independent) and
+        # Poiseuille (∝1/μ) parts, and record p_max/Q with h_min / floor count.
+        record["Q_shear_mm3s"] = float(flow.get("q_ring_shear", float("nan"))) * 1.0e9
+        record["Q_pres_mm3s"] = float(flow.get("q_ring_pres", float("nan"))) * 1.0e9
+        record["p_max_over_Q"] = (float(record.get("p_max_MPa", float("nan")))
+                                  / max(abs(record["q_ring_mm3s"]), 1.0e-30))
+        print(
+            f"[{outer:02d}] trace p_max={record.get('p_max_MPa', float('nan')):.3f} MPa "
+            f"Q={record['q_ring_mm3s']:.2f} p_max/Q={record['p_max_over_Q']:.3e} MPa·s/mm3 "
+            f"h_min={record.get('h_nom_min', float('nan')):.3f} "
+            f"n_floor={record.get('on_floor', -1)} "
+            f"Q_sh={record['Q_shear_mm3s']:.1f} Q_pr={record['Q_pres_mm3s']:.1f} mm3/s",
+            flush=True,
+        )
         if rise is None:
             if press_inc > cfg.press_tol:
                 print(
@@ -1501,7 +1735,34 @@ def solve(cfg: Config, device: str = "cpu") -> dict:
         q_ring = flow["q_ring"]
         torque = friction_torque(cfg, tau_f + tau_a, case["y"])
         power = torque * cfg.speed / cfg.radius
+        q_spread_now = float((history[-1].get("q_spread", 0.0)) if history else 0.0)
+        q_ring_mean = float(flow.get("q_ring_mean", q_ring))
+        if q_spread_now > cfg.qy_spread_tol:
+            print(
+                f"[final] [warn] q_spread={q_spread_now:.3e} > {cfg.qy_spread_tol:g}: "
+                f"Q uses the conserved Y-mean ({q_ring_mean * 1.0e9:.2f}) not the "
+                f"oil-side ({q_ring * 1.0e9:.2f}) mm^3/s",
+                flush=True,
+            )
+            q_ring = q_ring_mean
         rise = temperature_rise(cfg, power, q_ring)
+        if history:
+            _rec = history[-1]
+            _rec["q_ring_Y0_mm3s"] = float(flow["q_ring"]) * 1.0e9
+            _rec["q_ring_mm3s"] = q_ring * 1.0e9
+            _rec["Q_shear_mm3s"] = float(flow.get("q_ring_shear", float("nan"))) * 1.0e9
+            _rec["Q_pres_mm3s"] = float(flow.get("q_ring_pres", float("nan"))) * 1.0e9
+            _rec["p_max_MPa"] = float(_rec.get("psi_max", float("nan"))) * cfg.delta_p / 1.0e6
+            _rec["p_max_over_Q"] = (_rec["p_max_MPa"]
+                                    / max(abs(_rec["q_ring_mm3s"]), 1.0e-30))
+            print(
+                f"[final] trace p_max={_rec['p_max_MPa']:.3f} MPa "
+                f"Q={_rec['q_ring_mm3s']:.2f} p_max/Q={_rec['p_max_over_Q']:.3e} "
+                f"h_min={_rec.get('h_nom_min', float('nan')):.3f} "
+                f"n_floor={_rec.get('on_floor', -1)} "
+                f"Q_sh={_rec['Q_shear_mm3s']:.1f} Q_pr={_rec['Q_pres_mm3s']:.1f} mm3/s",
+                flush=True,
+            )
         if rise is not None:
             temperature = cfg.t_ref + rise
             mu_target = cfg.mu_ref * math_exp(-cfg.beta * rise)
@@ -1586,6 +1847,30 @@ def build_config(args) -> Config:
     cfg.q_flux_init = getattr(args, "q_flux_init", None)
     cfg.q_flux_freeze = getattr(args, "q_flux_freeze", False)
     cfg.grad_clip = getattr(args, "grad_clip", 0.0)
+    cfg.y_only = getattr(args, "y_only", False)
+    cfg.focus_clamp = getattr(args, "focus_clamp", 5.0)
+    # BC form is fixed to the HARD constraint (Xi 2024 Eq.7:
+    # phi = lift + l(x)*N, l=y(1-y)), which enforces psi(0)=phi_oil,
+    # psi(1)=phi_mud exactly.  The soft (tanh) and penalty BC variants are
+    # disabled project-wide so the loss never carries a BC term.
+    if getattr(args, "soft_bc", False) or getattr(args, "bc_penalty", False):
+        print("[warn] --soft-bc / --bc-penalty are disabled; the project uses the "
+              "hard-BC form phi = lift + gate*raw (Xi 2024). Forcing hard BC.",
+              flush=True)
+    cfg.soft_bc = False
+    cfg.bc_penalty = False
+    cfg.phi_scale = getattr(args, "phi_scale", 6.0)
+    cfg.pretrain_penalty_steps = int(getattr(args, "pretrain_penalty_steps", 1000) or 0)
+    cfg.pretrain_penalty_lr = float(getattr(args, "pretrain_penalty_lr", 1.0e-3))
+    cfg.pretrain_softbc = getattr(args, "pretrain_softbc", "")
+    cfg.pretrain_steps = getattr(args, "pretrain_steps", 1000)
+    cfg.pretrain_lr = getattr(args, "pretrain_lr", 1.0e-3)
+    cfg.pretrain_ckpt = getattr(args, "pretrain_ckpt", "")
+    cfg.balance_zero_ratio = getattr(args, "balance_zero_ratio", 0.0)
+    cfg.balance_zero_floor = getattr(args, "balance_zero_floor", 0.0)
+    cfg.rebalance_every = getattr(args, "rebalance_every", 0)
+    cfg.blow_min_steps = getattr(args, "blow_min_steps", 50)
+    cfg.blow_factor = getattr(args, "blow_factor", 30.0)
     cfg.inner_steps = args.inner_steps
     cfg.warm_steps = args.warm_steps
     cfg.inner_passes = args.inner_passes
@@ -1644,6 +1929,13 @@ def build_config(args) -> Config:
     cfg.thermal_max = getattr(args, "thermal_max", cfg.thermal_max)
     cfg.qy_spread_tol = getattr(args, "qy_spread_tol", cfg.qy_spread_tol)
     cfg.qy_weight = getattr(args, "qy_weight", cfg.qy_weight)
+    if float(getattr(args, "qy_weight", 0.0) or 0.0) != 0.0:
+        print(
+            "[warn] --qy-weight is deprecated and IGNORED (the qy term was "
+            "removed from pinn.py on 2026-12-08); q_spread is diagnostic only. "
+            f"Requested value {args.qy_weight} is NOT applied.",
+            flush=True,
+        )
     cfg.full_film = getattr(args, "full_film", False)
     cfg.pde_weight = getattr(args, "pde_weight", cfg.pde_weight)
     if getattr(args, "lr_start", None) is not None:
@@ -1671,6 +1963,15 @@ def build_config(args) -> Config:
     if getattr(args, "open_steps", None) is not None:
         cfg.open_steps = args.open_steps
     cfg.textured = getattr(args, "textured", False)
+    if getattr(cfg, "y_only", False) and cfg.textured:
+        # y_only feeds x=0 into the network, so any term with a d/dx vanishes.
+        # In the textured branch the coefficients (kxx, kxy, K) still vary in x,
+        # so kxx*psi_xx and kxy*psi_x would silently collapse to zero and the
+        # equation becomes wrong with no NaN/error.  Refuse.
+        raise ValueError(
+            "--y-only is incompatible with --textured: with x=0 the d/dx terms "
+            "kxx*psi_xx and kxy*psi_x vanish while the coefficients still vary "
+            "in x, giving a silently wrong equation.")
     cfg.texture_depth_um = getattr(args, "texture_depth_um", 0.8)
     cfg.texture_duty = getattr(args, "texture_duty", 0.3)
     cfg.texture_edge = getattr(args, "texture_edge", 0.04)
@@ -1711,6 +2012,40 @@ def main():
                         help="freeze the constant flux (recommended for the prescribed-kappa validation)")
     parser.add_argument("--grad-clip", type=float, default=0.0,
                         help="clip the global gradient norm before each Adam step (0 = off)")
+    parser.add_argument("--y-only", dest="y_only", action="store_true", default=True,
+                        help="DEFAULT ON: feed x=0 so the network is X-uniform (axisymmetric "
+                             "full-film) == hard periodic constraint.  Textured runs must pass "
+                             "--no-y-only (the y_only x textured combo is refused).")
+    parser.add_argument("--no-y-only", dest="y_only", action="store_false",
+                        help="keep x in the network (soft per); only for textured runs")
+    parser.add_argument("--focus-clamp", type=float, default=5.0,
+                        help="upper clamp of the residual focus weight (default 5)")
+    parser.add_argument("--soft-bc", action="store_true",
+                        help="DISABLED: soft BC is turned off; the project forces the hard-BC form (Xi 2024)")
+    parser.add_argument("--bc-penalty", action="store_true",
+                        help="DISABLED: forced off; hard BC is the project default (Xi 2024)")
+    parser.add_argument("--pretrain-penalty-steps", type=int, default=1000,
+                        help="self-distillation steps when --bc-penalty is on (freeze the "
+                             "current hard-gate output, fit the penalty ansatz to it); 0 disables")
+    parser.add_argument("--pretrain-penalty-lr", type=float, default=1.0e-3)
+    parser.add_argument("--phi-scale", type=float, default=6.0,
+                        help="pressure bound for the soft-BC tanh output")
+    parser.add_argument("--pretrain-softbc", type=str, default="",
+                        help="npz with a psi field used to supervised-pretrain the soft-BC network")
+    parser.add_argument("--pretrain-steps", type=int, default=1000)
+    parser.add_argument("--pretrain-lr", type=float, default=1.0e-3)
+    parser.add_argument("--pretrain-ckpt", type=str, default="",
+                        help="hard-lift checkpoint used for a smooth pretrain target")
+    parser.add_argument("--balance-zero-ratio", type=float, default=0.0,
+                        help="zero an auxiliary weight when L_j < ratio*L_pde (0 = off)")
+    parser.add_argument("--balance-zero-floor", type=float, default=0.0,
+                        help="also zero when L_j is below this absolute floor")
+    parser.add_argument("--rebalance-every", type=int, default=0,
+                        help="re-balance the active loss weights every N Adam steps (0 = pass-start only)")
+    parser.add_argument("--blow-min-steps", type=int, default=50,
+                        help="minimum steps before a residual blow-up can restore the best snapshot")
+    parser.add_argument("--blow-factor", type=float, default=30.0,
+                        help="blow-up when res > factor * best_res (and > 1.0)")
     parser.add_argument("--omega-h", type=float, default=0.003, help="initial film under-relaxation β (monotone bound 1/|λ|max ≈ 0.003)")
     parser.add_argument("--beta-max", type=float, default=2.0e-3, help="ceiling for the β search / adapt_beta growth; measured coupled-loop stability ~2e-3 (the linear bound 0.0061 limit-cycles through the nonlinear GW stiffness)")
     parser.add_argument("--beta-min", type=float, default=1.0e-4, help="floor for the film under-relaxation β")
@@ -1721,7 +2056,8 @@ def main():
     parser.add_argument("--angle-step-max", type=float, default=0.5, help="cap on |Δθ| per outer step in radians; must not clamp the injected κ_eq ≈ 0.17")
     parser.add_argument("--press-tol", type=float, default=1.0e-2, help="‖ΔΨ‖_∞ outer gate, as a fraction of the Dirichlet span (Ψ ~ O(1))")
     parser.add_argument("--qy-spread-tol", type=float, default=0.05, help="max (max q_Y - min q_Y)/|mean q_Y| allowed before another angle update")
-    parser.add_argument("--qy-weight", type=float, default=0.0, help="fixed weight for the q_Y-conservation loss (0 = off)")
+    parser.add_argument("--qy-weight", type=float, default=0.0,
+                        help="DEPRECATED and ignored: the qy loss was removed from pinn.py; kept only so old scripts do not crash")
     parser.add_argument("--full-film", action="store_true", help="solve the full-film equation (F=1, psi=phi, theta=1; He Fig. b)")
     parser.add_argument("--pde-weight", type=float, default=1.0, help="fixed weight on the (6xi)-normalised PDE loss; <=0 restores the old cube-root sum")
     parser.add_argument("--res-tol", type=float, default=None, help="override cfg.res_tol (use a tiny value to force a smoke pass to train)")

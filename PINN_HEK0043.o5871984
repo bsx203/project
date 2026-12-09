@@ -1,0 +1,13 @@
+/data/JSMCX04/BSX-PINN/16/run_step1.py:463: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  sd = torch.load(cfg.init_weights, map_location="cpu")
+[init] weights from outputs/full_workflow_pos/pinn_final.pt
+[init] state from outputs/full_workflow_pos/step1_fields.npz: h[0.637,4.076] angle[87.5,87.5]deg mu=0.044
+[init] fixed kappa=0.00434 -> angle 89.751 deg; tangential feedback OFF
+Traceback (most recent call last):
+  File "/data/JSMCX04/BSX-PINN/16/run_step1.py", line 2033, in <module>
+    main()
+  File "/data/JSMCX04/BSX-PINN/16/run_step1.py", line 2029, in main
+    solve(build_config(args), device=args.device)
+  File "/data/JSMCX04/BSX-PINN/16/run_step1.py", line 586, in solve
+    f"p_asp(H=0) = {p_at_zero/1e6:.3f} MPa, "
+NameError: name 'p_at_zero' is not defined

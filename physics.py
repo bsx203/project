@@ -468,8 +468,14 @@ def pumping_rate(cfg: Config, h, angle, mu: float, dpsi_dx, dpsi_dy, y_is_nodes:
     fac = rotate_flow(h, _th, float(np.mean(_ge)), cfg.sigma1, cfg.sigma2)
     k = cfg.aspect
     # He S2: pressure term enters with a minus, the shear term with a plus.
-    q_y = (-np.power(h, 3) * (fac["phi_yx"] * dpsi_dx + fac["phi_yy"] * k * dpsi_dy)
-           + 6.0 * cfg.xi(mu) * fac["phi_scy"])
+    # Diagnostic split.  At fixed h both parts are μ-independent: Q_shear has
+    # μ cancelling in σ³Δp/(12μ)·6ξ, and in Q_pres the field Ψ−1 ∝ ξ ∝ μ
+    # cancels the same 1/μ prefactor.  μ therefore acts on Q only through h
+    # (weaker p_f -> film closes -> φ(h) changes).  Recorded separately so a
+    # Q excess can be attributed to the Couette amplitude vs the pressure term.
+    q_shear = 6.0 * cfg.xi(mu) * fac["phi_scy"]
+    q_pres = -np.power(h, 3) * (fac["phi_yx"] * dpsi_dx + fac["phi_yy"] * k * dpsi_dy)
+    q_y = q_pres + q_shear
     # Why there is no explicit ∫_0^1 … dX here: for the axisymmetric case the
     # coefficients (h, φ) are X-independent and the caller already passes
     # dpsi_* = X-mean derivatives, so the integral collapses by two identities:
@@ -496,8 +502,15 @@ def pumping_rate(cfg: Config, h, angle, mu: float, dpsi_dx, dpsi_dy, y_is_nodes:
     i_max = int(np.argmax(np.abs(q_period)))
     q_contact = float(q_period[i_max])
     q_mean = float(np.mean(q_period))
+    _scale = cfg.sigma ** 3 * cfg.delta_p / (12.0 * mu)
+    q_sh_period = _scale * q_shear
+    q_pr_period = _scale * q_pres
     return {
         "q_y": q_bar,
+        "q_shear": q_shear,                   # Couette part, per-station
+        "q_pres": q_pres,                     # Poiseuille part, per-station
+        "q_ring_shear": float(q_sh_period[0]) * cfg.periods,
+        "q_ring_pres": float(q_pr_period[0]) * cfg.periods,
         "q_period": q_period,                 # per-station ∫q_Y dX (He's quantity)
         "q_period_oil": q_oil,
         "q_period_contact": q_contact,

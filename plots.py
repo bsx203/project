@@ -937,6 +937,8 @@ def save_tables(payload: dict, csv_dir: Path) -> list[Path]:
             "outer", "action", "res_scaled", "load", "film_inc", "kappa_err",
             "theta_min", "cav_frac",
             "beta", "applied", "mu", "temperature", "q_ring_mm3s", "torque",
+            "p_max_MPa", "p_max_over_Q", "h_nom_min", "on_floor",
+            "Q_shear_mm3s", "Q_pres_mm3s", "per_psi_max", "per_dpsi_max",
         ]
         written.append(_write_csv(csv_dir / "06_outer_history.csv", columns, history))
 

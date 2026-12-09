@@ -1,0 +1,472 @@
+/data/JSMCX04/BSX-PINN/16/run_step1.py:463: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  sd = torch.load(cfg.init_weights, map_location="cpu")
+[init] weights from outputs/full_workflow_pos/pinn_final.pt
+[init] state from outputs/full_workflow_pos/step1_fields.npz: h[0.637,4.076] angle[87.5,87.5]deg mu=0.044
+H0 in [0.637, 4.076] (11 of 241 nodes have H<0.75, outside the flow-factor fit; 11 sit under the fluid floor H=0.75). p_asp(H=0) = 10.581 MPa, p_asp(H=-2.0) = 76.557 MPa, psc peak 5.120 MPa, nodes pinned at the contact-table floor: 0. GW keeps nominal H (table down to -2, interference OK); Reynolds/Patir–Cheng use clip(H, 0.75, 12) so φ_x/φ_fp stay positive (zeros ≈ 0.39 / 0.66). Nodes under the fluid floor are contact-dominated — average-flow φ is a flat model assumption there, not extrapolated physical Patir–Cheng.
+L_h = 230.0 mm; viscosity follows the bulk temperature.
+device: cuda (NVIDIA GeForce RTX 4090)
+film step β starts at 0.003, search ceiling 0.002 (linear-stability limit 2/|λ|max ≈ 0.0061), applied ||ΔH||_∞ ≤ 0.05; the load and ||ΔH||_∞ checks use the undamped step.
+outer 1/20 pass 1/2 balance(rom): L_pde=8.687e-05 w_per=0.000e+00 w_bc=0.000e+00
+outer 1/20 pass 1/2 step 1/1000 loss=8.687e-05 L_pde=8.687e-05 L_per=3.104e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.946e+00 psi_std_x=1.268e-06 res_scaled=2.016e-02 grad_norm=3.032e-01 theta_min=1.0000 cav=0.0%
+outer 1/20 pass 1/2 step 250/1000 loss=2.280e-03 L_pde=2.280e-03 L_per=2.907e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.532e-02 lr=7.757e-04 psi_max=1.356e+00 psi_std_x=9.998e-06 res_scaled=2.193e-01 grad_norm=1.604e+00 theta_min=1.0000 cav=0.0%
+outer 1/20 pass 1/2 step 500/1000 loss=1.613e-04 L_pde=1.613e-04 L_per=1.766e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.055e-02 lr=5.505e-04 psi_max=1.370e+00 psi_std_x=8.370e-06 res_scaled=2.460e-02 grad_norm=5.994e-02 theta_min=1.0000 cav=0.0%
+outer 1/20 pass 1/2 step 585/1000 loss=1.234e-04 L_pde=1.234e-04 L_per=1.647e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.213e-02 lr=4.739e-04 psi_max=1.381e+00 psi_std_x=7.974e-06 res_scaled=1.957e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 1/20 pass 1/2 residual 1.957e-02 met 2.000e-02; stop this pass
+outer 1/20 pass 1/2 colloc refine 1/1: 0 -> 2671 extra points
+[00] q_spread=3.719e-01 (tol 0.05)
+[00] film  load=1.394e-01 -> 1.746e-02 |ΔH|=1.719e+02 applied=5.000e-02 β=1.214e-03 res=1.957e-02 H[0.60, 4.06] trust
+[00] film+angle |Δκ|=7.080e-01 |Δθ|_∞=5.000e-01 θ in [1.299,2.027]
+[01] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 2/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 2/20 pass 1/2 balance(rom): L_pde=6.466e-03 w_per=0.000e+00 w_bc=0.000e+00
+outer 2/20 pass 1/2 step 1/4000 loss=6.437e-03 L_pde=6.437e-03 L_per=1.647e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.381e+00 psi_std_x=7.974e-06 res_scaled=1.501e+01 grad_norm=1.131e+00 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 250/4000 loss=4.833e-03 L_pde=4.833e-03 L_per=1.018e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=1.267e+00 psi_std_x=9.603e-06 res_scaled=1.408e+01 grad_norm=4.272e-01 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 500/4000 loss=6.359e-03 L_pde=6.359e-03 L_per=5.318e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.563e+00 psi_std_x=9.183e-06 res_scaled=1.328e+01 grad_norm=1.074e+00 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 750/4000 loss=1.828e-02 L_pde=1.828e-02 L_per=7.600e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=1.742e+00 psi_std_x=1.286e-05 res_scaled=1.202e+01 grad_norm=1.825e+00 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 1000/4000 loss=2.011e-03 L_pde=2.011e-03 L_per=2.988e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=1.860e+00 psi_std_x=2.372e-05 res_scaled=1.131e+01 grad_norm=5.315e-03 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 1250/4000 loss=2.705e-02 L_pde=2.705e-02 L_per=1.383e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.501e-02 lr=7.189e-04 psi_max=1.929e+00 psi_std_x=1.884e-05 res_scaled=1.077e+01 grad_norm=3.453e+00 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 1500/4000 loss=3.240e-03 L_pde=3.240e-03 L_per=4.305e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.001e-02 lr=6.626e-04 psi_max=1.900e+00 psi_std_x=3.105e-05 res_scaled=9.233e+00 grad_norm=1.365e+00 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 1750/4000 loss=5.131e-04 L_pde=5.131e-04 L_per=1.982e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.501e-02 lr=6.064e-04 psi_max=1.906e+00 psi_std_x=2.367e-05 res_scaled=8.481e+00 grad_norm=3.398e-01 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 2000/4000 loss=2.464e-03 L_pde=2.464e-03 L_per=1.458e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.001e-02 lr=5.501e-04 psi_max=1.921e+00 psi_std_x=1.877e-05 res_scaled=7.396e+00 grad_norm=1.251e+00 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 2250/4000 loss=1.732e-03 L_pde=1.732e-03 L_per=1.437e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.501e-02 lr=4.938e-04 psi_max=1.939e+00 psi_std_x=1.910e-05 res_scaled=6.598e+00 grad_norm=6.580e-01 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 2500/4000 loss=4.497e-05 L_pde=4.497e-05 L_per=8.467e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.001e-02 lr=4.376e-04 psi_max=1.960e+00 psi_std_x=1.376e-05 res_scaled=5.664e+00 grad_norm=2.606e-03 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 2750/4000 loss=6.928e-04 L_pde=6.928e-04 L_per=8.998e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.501e-02 lr=3.813e-04 psi_max=1.980e+00 psi_std_x=1.602e-05 res_scaled=4.648e+00 grad_norm=5.988e-01 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 3000/4000 loss=1.304e-03 L_pde=1.304e-03 L_per=9.769e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.001e-02 lr=3.251e-04 psi_max=1.994e+00 psi_std_x=1.629e-05 res_scaled=3.790e+00 grad_norm=1.239e+00 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 3250/4000 loss=2.308e-05 L_pde=2.308e-05 L_per=7.478e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.500e-02 lr=2.688e-04 psi_max=2.009e+00 psi_std_x=1.323e-05 res_scaled=2.835e+00 grad_norm=2.633e-03 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 3500/4000 loss=6.976e-05 L_pde=6.976e-05 L_per=8.789e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.000e-02 lr=2.125e-04 psi_max=2.023e+00 psi_std_x=1.518e-05 res_scaled=1.893e+00 grad_norm=1.282e-01 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 3750/4000 loss=1.945e-05 L_pde=1.945e-05 L_per=8.236e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.500e-02 lr=1.563e-04 psi_max=2.031e+00 psi_std_x=1.391e-05 res_scaled=9.489e-01 grad_norm=3.869e-03 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 step 3997/4000 loss=2.658e-05 L_pde=2.658e-05 L_per=8.523e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.006e-02 lr=1.007e-04 psi_max=2.043e+00 psi_std_x=1.521e-05 res_scaled=1.839e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 2/20 pass 1/2 residual 1.839e-02 met 2.000e-02; stop this pass
+[01] q_spread=1.028e+01 (tol 0.05)
+[01] film  load=1.296e-01 -> 1.451e-02 |ΔH|=1.721e+02 applied=5.000e-02 β=9.457e-04 res=1.839e-02 H[0.59, 4.05] trust
+[01] film+angle |Δκ|=2.200e-01 |Δθ|_∞=1.398e-01 θ in [1.306,2.167]
+[02] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 3/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 3/20 pass 1/2 balance(rom): L_pde=1.376e-02 w_per=0.000e+00 w_bc=0.000e+00
+outer 3/20 pass 1/2 step 1/4000 loss=1.376e-02 L_pde=1.376e-02 L_per=8.523e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=2.043e+00 psi_std_x=1.521e-05 res_scaled=1.589e+00 grad_norm=3.075e+00 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 250/4000 loss=1.765e-02 L_pde=1.765e-02 L_per=2.711e-07 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=1.450e+00 psi_std_x=7.520e-05 res_scaled=1.494e+00 grad_norm=6.656e+00 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 500/4000 loss=5.650e-03 L_pde=5.650e-03 L_per=5.757e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.465e+00 psi_std_x=4.901e-05 res_scaled=1.350e+00 grad_norm=3.325e+00 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 750/4000 loss=4.443e-03 L_pde=4.443e-03 L_per=3.050e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=1.472e+00 psi_std_x=3.497e-05 res_scaled=1.263e+00 grad_norm=2.034e+00 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 1000/4000 loss=2.793e-03 L_pde=2.793e-03 L_per=1.976e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=1.468e+00 psi_std_x=2.463e-05 res_scaled=1.155e+00 grad_norm=2.065e+00 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 1250/4000 loss=7.776e-03 L_pde=7.776e-03 L_per=2.435e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.501e-02 lr=7.189e-04 psi_max=1.473e+00 psi_std_x=2.974e-05 res_scaled=1.187e+00 grad_norm=2.149e+00 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 1500/4000 loss=1.312e-05 L_pde=1.312e-05 L_per=1.329e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.001e-02 lr=6.626e-04 psi_max=1.476e+00 psi_std_x=2.130e-05 res_scaled=9.678e-01 grad_norm=2.533e-02 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 1750/4000 loss=4.067e-06 L_pde=4.067e-06 L_per=9.471e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.501e-02 lr=6.064e-04 psi_max=1.476e+00 psi_std_x=1.877e-05 res_scaled=8.706e-01 grad_norm=1.643e-03 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 2000/4000 loss=1.910e-06 L_pde=1.910e-06 L_per=7.232e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.001e-02 lr=5.501e-04 psi_max=1.476e+00 psi_std_x=1.711e-05 res_scaled=7.739e-01 grad_norm=2.118e-03 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 2250/4000 loss=1.259e-06 L_pde=1.259e-06 L_per=6.679e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.501e-02 lr=4.938e-04 psi_max=1.477e+00 psi_std_x=1.682e-05 res_scaled=6.773e-01 grad_norm=2.308e-04 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 2500/4000 loss=9.959e-07 L_pde=9.959e-07 L_per=6.597e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.001e-02 lr=4.376e-04 psi_max=1.477e+00 psi_std_x=1.710e-05 res_scaled=5.806e-01 grad_norm=2.191e-04 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 2750/4000 loss=8.419e-07 L_pde=8.419e-07 L_per=6.549e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.501e-02 lr=3.813e-04 psi_max=1.477e+00 psi_std_x=1.732e-05 res_scaled=4.841e-01 grad_norm=2.152e-04 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 3000/4000 loss=7.434e-07 L_pde=7.434e-07 L_per=6.382e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.001e-02 lr=3.251e-04 psi_max=1.477e+00 psi_std_x=1.737e-05 res_scaled=3.875e-01 grad_norm=2.182e-04 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 3250/4000 loss=6.793e-07 L_pde=6.793e-07 L_per=6.136e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.500e-02 lr=2.688e-04 psi_max=1.478e+00 psi_std_x=1.728e-05 res_scaled=2.910e-01 grad_norm=2.279e-04 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 3500/4000 loss=6.433e-07 L_pde=6.433e-07 L_per=5.880e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.000e-02 lr=2.125e-04 psi_max=1.478e+00 psi_std_x=1.707e-05 res_scaled=1.945e-01 grad_norm=2.490e-04 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 3750/4000 loss=6.400e-07 L_pde=6.400e-07 L_per=5.658e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.500e-02 lr=1.563e-04 psi_max=1.479e+00 psi_std_x=1.683e-05 res_scaled=9.809e-02 grad_norm=2.921e-04 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 step 3953/4000 loss=6.784e-07 L_pde=6.784e-07 L_per=5.522e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.094e-02 lr=1.106e-04 psi_max=1.479e+00 psi_std_x=1.665e-05 res_scaled=1.985e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 3/20 pass 1/2 residual 1.985e-02 met 2.000e-02; stop this pass
+[02] q_spread=1.071e+01 (tol 0.05)
+[02] film  load=1.506e-01 -> 6.649e-03 |ΔH|=1.852e+02 applied=5.000e-02 β=9.457e-04 res=1.985e-02 H[0.56, 4.03] trust
+[02] film+angle |Δκ|=6.689e-02 |Δθ|_∞=2.254e-02 θ in [1.304,2.190]
+[03] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 4/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 4/20 pass 1/2 balance(rom): L_pde=9.387e-03 w_per=0.000e+00 w_bc=0.000e+00
+outer 4/20 pass 1/2 step 1/4000 loss=9.388e-03 L_pde=9.388e-03 L_per=5.522e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.479e+00 psi_std_x=1.665e-05 res_scaled=4.978e-01 grad_norm=1.429e+00 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 250/4000 loss=2.842e-03 L_pde=2.842e-03 L_per=1.290e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=1.567e+00 psi_std_x=2.036e-05 res_scaled=3.842e-01 grad_norm=2.104e+00 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 500/4000 loss=1.387e-03 L_pde=1.387e-03 L_per=1.044e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.585e+00 psi_std_x=1.977e-05 res_scaled=3.929e-01 grad_norm=5.998e-01 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 750/4000 loss=1.028e-06 L_pde=1.028e-06 L_per=5.136e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=1.583e+00 psi_std_x=1.581e-05 res_scaled=2.655e-01 grad_norm=5.928e-03 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 1000/4000 loss=4.135e-07 L_pde=4.135e-07 L_per=4.256e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=1.583e+00 psi_std_x=1.468e-05 res_scaled=2.446e-01 grad_norm=6.040e-05 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 1250/4000 loss=3.056e-07 L_pde=3.056e-07 L_per=3.711e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.501e-02 lr=7.189e-04 psi_max=1.583e+00 psi_std_x=1.391e-05 res_scaled=2.240e-01 grad_norm=4.902e-05 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 1500/4000 loss=2.887e-02 L_pde=2.887e-02 L_per=1.227e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.001e-02 lr=6.626e-04 psi_max=1.604e+00 psi_std_x=1.721e-05 res_scaled=1.154e+00 grad_norm=2.979e+00 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 1750/4000 loss=1.695e-06 L_pde=1.695e-06 L_per=3.470e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.501e-02 lr=6.064e-04 psi_max=1.607e+00 psi_std_x=1.218e-05 res_scaled=1.825e-01 grad_norm=8.116e-03 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 2000/4000 loss=3.430e-07 L_pde=3.430e-07 L_per=3.598e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.001e-02 lr=5.501e-04 psi_max=1.608e+00 psi_std_x=1.188e-05 res_scaled=1.627e-01 grad_norm=7.488e-05 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 2250/4000 loss=2.597e-07 L_pde=2.597e-07 L_per=3.557e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.501e-02 lr=4.938e-04 psi_max=1.608e+00 psi_std_x=1.169e-05 res_scaled=1.424e-01 grad_norm=5.946e-05 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 2500/4000 loss=2.193e-07 L_pde=2.193e-07 L_per=3.422e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.001e-02 lr=4.376e-04 psi_max=1.607e+00 psi_std_x=1.143e-05 res_scaled=1.221e-01 grad_norm=5.701e-05 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 2750/4000 loss=1.925e-07 L_pde=1.925e-07 L_per=3.300e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.501e-02 lr=3.813e-04 psi_max=1.607e+00 psi_std_x=1.114e-05 res_scaled=1.018e-01 grad_norm=5.682e-05 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 3000/4000 loss=1.736e-07 L_pde=1.736e-07 L_per=3.209e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.001e-02 lr=3.251e-04 psi_max=1.607e+00 psi_std_x=1.087e-05 res_scaled=8.149e-02 grad_norm=5.791e-05 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 3250/4000 loss=1.600e-07 L_pde=1.600e-07 L_per=3.147e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.500e-02 lr=2.688e-04 psi_max=1.607e+00 psi_std_x=1.062e-05 res_scaled=6.123e-02 grad_norm=6.105e-05 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 3500/4000 loss=1.507e-07 L_pde=1.507e-07 L_per=3.110e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.000e-02 lr=2.125e-04 psi_max=1.607e+00 psi_std_x=1.046e-05 res_scaled=4.098e-02 grad_norm=6.731e-05 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 3750/4000 loss=1.460e-07 L_pde=1.460e-07 L_per=3.099e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.500e-02 lr=1.563e-04 psi_max=1.607e+00 psi_std_x=1.035e-05 res_scaled=2.075e-02 grad_norm=7.925e-05 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 step 3760/4000 loss=1.459e-07 L_pde=1.459e-07 L_per=3.099e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.480e-02 lr=1.540e-04 psi_max=1.607e+00 psi_std_x=1.035e-05 res_scaled=1.994e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 4/20 pass 1/2 residual 1.994e-02 met 2.000e-02; stop this pass
+[03] q_spread=1.031e+01 (tol 0.05)
+[03] film  load=1.034e-01 -> 1.298e-03 |ΔH|=1.342e+02 applied=5.000e-02 β=9.457e-04 res=1.994e-02 H[0.54, 4.02] trust
+[03] film+angle |Δκ|=7.623e-02 |Δθ|_∞=2.483e-02 θ in [1.297,2.215]
+[04] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 5/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 5/20 pass 1/2 balance(rom): L_pde=4.718e-03 w_per=0.000e+00 w_bc=0.000e+00
+outer 5/20 pass 1/2 step 1/4000 loss=4.720e-03 L_pde=4.720e-03 L_per=3.099e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.607e+00 psi_std_x=1.035e-05 res_scaled=3.605e-01 grad_norm=5.995e-01 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 1/2 step 250/4000 loss=8.256e-03 L_pde=8.256e-03 L_per=1.978e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=1.620e+00 psi_std_x=2.007e-05 res_scaled=3.835e-01 grad_norm=1.650e+00 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 1/2 step 500/4000 loss=3.158e-07 L_pde=3.158e-07 L_per=5.533e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.613e+00 psi_std_x=1.282e-05 res_scaled=2.479e-01 grad_norm=4.066e-03 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 1/2 step 750/4000 loss=1.370e-07 L_pde=1.370e-07 L_per=4.684e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=1.613e+00 psi_std_x=1.145e-05 res_scaled=2.298e-01 grad_norm=2.826e-05 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 1/2 step 1000/4000 loss=1.098e-07 L_pde=1.098e-07 L_per=4.381e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=1.613e+00 psi_std_x=1.079e-05 res_scaled=2.122e-01 grad_norm=2.335e-05 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 1/2 residual blew up to 8.084e+00 at step 1096; restore best res=2.074e-01 and stop this pass
+[04] inner res=2.074e-01 > 2.000e-02 psi_max=1.629e+00 psi_std_x=2.030e-05 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+[04] soft-tilt hold eps=0.02 lr=0.0001 for 4000 steps (target res < 0.02)
+outer 5/20 pass 2/2 colloc: 2671 extra PDE points (base 15424)
+outer 5/20 pass 2/2 balance(rom): L_pde=8.715e-04 w_per=0.000e+00 w_bc=0.000e+00
+outer 5/20 pass 2/2 step 1/4000 loss=8.713e-04 L_pde=8.713e-04 L_per=1.358e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.629e+00 psi_std_x=2.047e-05 res_scaled=2.074e-01 grad_norm=5.516e-01 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 250/4000 loss=8.897e-07 L_pde=5.554e-07 L_per=1.788e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.626e+00 psi_std_x=8.939e-06 res_scaled=2.595e-01 grad_norm=2.229e-04 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 500/4000 loss=1.550e-05 L_pde=1.539e-05 L_per=6.006e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.622e+00 psi_std_x=5.284e-06 res_scaled=2.500e-01 grad_norm=6.263e-02 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 750/4000 loss=2.089e-07 L_pde=1.414e-07 L_per=3.522e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.623e+00 psi_std_x=4.121e-06 res_scaled=2.244e-01 grad_norm=1.024e-03 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 1000/4000 loss=1.566e-07 L_pde=1.116e-07 L_per=2.324e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.623e+00 psi_std_x=3.386e-06 res_scaled=2.075e-01 grad_norm=9.689e-04 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 1250/4000 loss=1.208e-07 L_pde=8.779e-08 L_per=1.669e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.623e+00 psi_std_x=2.903e-06 res_scaled=1.901e-01 grad_norm=2.489e-05 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 1500/4000 loss=1.692e-07 L_pde=1.183e-07 L_per=1.326e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.618e+00 psi_std_x=2.618e-06 res_scaled=1.733e-01 grad_norm=3.464e-03 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 1750/4000 loss=1.244e-07 L_pde=8.189e-08 L_per=1.097e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.618e+00 psi_std_x=2.377e-06 res_scaled=1.554e-01 grad_norm=1.261e-03 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 2000/4000 loss=1.058e-07 L_pde=6.935e-08 L_per=9.367e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.618e+00 psi_std_x=2.185e-06 res_scaled=1.382e-01 grad_norm=5.348e-04 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 2250/4000 loss=9.208e-08 L_pde=6.015e-08 L_per=8.126e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.618e+00 psi_std_x=2.027e-06 res_scaled=1.210e-01 grad_norm=2.810e-05 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 2500/4000 loss=8.096e-08 L_pde=5.301e-08 L_per=7.084e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.618e+00 psi_std_x=1.884e-06 res_scaled=1.037e-01 grad_norm=2.449e-05 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 2750/4000 loss=4.823e-05 L_pde=4.820e-05 L_per=7.531e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.623e+00 psi_std_x=1.896e-06 res_scaled=9.090e-02 grad_norm=1.303e-01 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 3000/4000 loss=4.736e-08 L_pde=4.736e-08 L_per=7.426e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.622e+00 psi_std_x=1.916e-06 res_scaled=6.910e-02 grad_norm=5.288e-04 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 3250/4000 loss=3.988e-08 L_pde=3.988e-08 L_per=1.061e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.622e+00 psi_std_x=2.172e-06 res_scaled=5.196e-02 grad_norm=3.019e-05 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 3500/4000 loss=3.566e-08 L_pde=3.566e-08 L_per=1.377e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.622e+00 psi_std_x=2.369e-06 res_scaled=3.472e-02 grad_norm=2.640e-05 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 step 3714/4000 loss=3.263e-08 L_pde=3.263e-08 L_per=1.659e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.622e+00 psi_std_x=2.522e-06 res_scaled=1.995e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 5/20 pass 2/2 residual 1.995e-02 met 2.000e-02; stop this pass
+[04] soft-tilt hold ok at eps=0.02 res=1.995e-02; next pass descends toward 0.001
+[04] q_spread=1.006e+01 (tol 0.05)
+[04] film  load=6.987e-02 -> 1.971e-03 |ΔH|=9.630e+01 applied=5.000e-02 β=9.457e-04 res=1.995e-02 H[0.54, 4.00] trust
+[04] film+angle |Δκ|=7.469e-02 |Δθ|_∞=2.363e-02 θ in [1.287,2.238]
+[05] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 6/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 6/20 pass 1/2 balance(rom): L_pde=2.025e-03 w_per=0.000e+00 w_bc=0.000e+00
+outer 6/20 pass 1/2 step 1/4000 loss=2.026e-03 L_pde=2.026e-03 L_per=1.659e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.622e+00 psi_std_x=2.522e-06 res_scaled=3.363e-01 grad_norm=2.817e-01 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 1/2 step 250/4000 loss=2.708e-05 L_pde=2.708e-05 L_per=1.054e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=1.645e+00 psi_std_x=6.578e-06 res_scaled=2.505e-01 grad_norm=1.101e-01 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 1/2 step 500/4000 loss=1.539e-03 L_pde=1.539e-03 L_per=4.637e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.628e+00 psi_std_x=1.475e-05 res_scaled=3.814e-01 grad_norm=1.395e+00 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 1/2 step 750/4000 loss=4.374e-07 L_pde=4.374e-07 L_per=2.994e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=1.620e+00 psi_std_x=1.236e-05 res_scaled=2.260e-01 grad_norm=3.912e-03 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 1/2 step 1000/4000 loss=8.642e-08 L_pde=8.642e-08 L_per=1.659e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=1.620e+00 psi_std_x=8.942e-06 res_scaled=2.087e-01 grad_norm=3.530e-05 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 1/2 step 1250/4000 loss=5.784e-08 L_pde=5.784e-08 L_per=1.052e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.501e-02 lr=7.189e-04 psi_max=1.620e+00 psi_std_x=7.149e-06 res_scaled=1.914e-01 grad_norm=2.622e-05 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 1/2 step 1500/4000 loss=4.459e-08 L_pde=4.459e-08 L_per=7.381e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.001e-02 lr=6.626e-04 psi_max=1.620e+00 psi_std_x=6.028e-06 res_scaled=1.740e-01 grad_norm=1.355e-04 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 1/2 residual blew up to 4.056e+01 at step 1653; restore best res=1.633e-01 and stop this pass
+[05] inner res=1.633e-01 > 2.000e-02 psi_max=1.624e+00 psi_std_x=6.236e-06 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+[05] soft-tilt hold eps=0.02 lr=0.0001 for 4000 steps (target res < 0.02)
+outer 6/20 pass 2/2 colloc: 2671 extra PDE points (base 15424)
+outer 6/20 pass 2/2 balance(rom): L_pde=8.564e-04 w_per=0.000e+00 w_bc=0.000e+00
+outer 6/20 pass 2/2 step 1/4000 loss=8.565e-04 L_pde=8.565e-04 L_per=9.715e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.624e+00 psi_std_x=6.285e-06 res_scaled=1.633e-01 grad_norm=6.197e-01 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 250/4000 loss=5.901e-08 L_pde=3.791e-08 L_per=2.876e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.628e+00 psi_std_x=3.867e-06 res_scaled=1.549e-01 grad_norm=6.703e-05 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 500/4000 loss=9.140e-08 L_pde=4.168e-08 L_per=9.164e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.628e+00 psi_std_x=2.209e-06 res_scaled=1.447e-01 grad_norm=1.219e-04 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 750/4000 loss=6.035e-08 L_pde=2.887e-08 L_per=5.816e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.627e+00 psi_std_x=1.700e-06 res_scaled=1.342e-01 grad_norm=2.060e-05 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 1000/4000 loss=4.705e-08 L_pde=2.403e-08 L_per=4.256e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.627e+00 psi_std_x=1.419e-06 res_scaled=1.239e-01 grad_norm=1.587e-05 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 1250/4000 loss=4.044e-08 L_pde=2.287e-08 L_per=3.243e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.627e+00 psi_std_x=1.222e-06 res_scaled=1.136e-01 grad_norm=7.848e-04 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 1500/4000 loss=2.083e-08 L_pde=2.083e-08 L_per=3.393e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.629e+00 psi_std_x=1.299e-06 res_scaled=1.034e-01 grad_norm=3.593e-04 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 1750/4000 loss=1.708e-08 L_pde=1.708e-08 L_per=4.160e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.629e+00 psi_std_x=1.473e-06 res_scaled=9.302e-02 grad_norm=1.733e-05 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 2000/4000 loss=1.529e-08 L_pde=1.529e-08 L_per=5.308e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.629e+00 psi_std_x=1.634e-06 res_scaled=8.269e-02 grad_norm=1.486e-05 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 2250/4000 loss=1.387e-08 L_pde=1.387e-08 L_per=6.821e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.629e+00 psi_std_x=1.800e-06 res_scaled=7.237e-02 grad_norm=1.284e-05 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 2500/4000 loss=1.412e-08 L_pde=1.412e-08 L_per=8.484e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.629e+00 psi_std_x=1.947e-06 res_scaled=6.206e-02 grad_norm=5.674e-04 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 2750/4000 loss=1.785e-08 L_pde=1.785e-08 L_per=1.033e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.628e+00 psi_std_x=2.154e-06 res_scaled=5.177e-02 grad_norm=1.516e-04 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 3000/4000 loss=1.232e-08 L_pde=1.232e-08 L_per=1.029e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.628e+00 psi_std_x=2.146e-06 res_scaled=4.142e-02 grad_norm=1.744e-05 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 3250/4000 loss=1.133e-08 L_pde=1.133e-08 L_per=1.107e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.628e+00 psi_std_x=2.188e-06 res_scaled=3.110e-02 grad_norm=1.509e-05 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 3500/4000 loss=1.064e-08 L_pde=1.064e-08 L_per=1.195e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.628e+00 psi_std_x=2.242e-06 res_scaled=2.077e-02 grad_norm=1.325e-05 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 step 3519/4000 loss=1.059e-08 L_pde=1.059e-08 L_per=1.201e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.628e+00 psi_std_x=2.246e-06 res_scaled=1.999e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 6/20 pass 2/2 residual 1.999e-02 met 2.000e-02; stop this pass
+[05] soft-tilt hold ok at eps=0.02 res=1.999e-02; next pass descends toward 0.001
+[05] q_spread=9.918e+00 (tol 0.05)
+[05] film  load=3.899e-02 -> 2.720e-03 |ΔH|=6.121e+01 applied=5.000e-02 β=9.457e-04 res=1.999e-02 H[0.54, 3.99] trust
+[05] film+angle |Δκ|=6.642e-02 |Δθ|_∞=2.503e-02 θ in [1.276,2.258]
+[06] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 7/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 7/20 pass 1/2 balance(rom): L_pde=4.816e-03 w_per=0.000e+00 w_bc=0.000e+00
+outer 7/20 pass 1/2 step 1/4000 loss=4.816e-03 L_pde=4.816e-03 L_per=1.201e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.628e+00 psi_std_x=2.246e-06 res_scaled=3.758e-01 grad_norm=7.648e-01 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 250/4000 loss=1.307e-02 L_pde=1.307e-02 L_per=3.771e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=2.039e+00 psi_std_x=3.883e-05 res_scaled=5.712e-01 grad_norm=2.177e+00 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 500/4000 loss=2.067e-02 L_pde=2.067e-02 L_per=4.930e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=2.024e+00 psi_std_x=3.345e-05 res_scaled=6.282e-01 grad_norm=4.007e+00 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 750/4000 loss=3.486e-06 L_pde=3.486e-06 L_per=6.790e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=2.025e+00 psi_std_x=1.784e-05 res_scaled=2.539e-01 grad_norm=1.218e-02 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 1000/4000 loss=4.591e-07 L_pde=4.591e-07 L_per=4.492e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=2.025e+00 psi_std_x=1.455e-05 res_scaled=2.322e-01 grad_norm=3.795e-03 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 1250/4000 loss=2.143e-07 L_pde=2.143e-07 L_per=2.615e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.501e-02 lr=7.189e-04 psi_max=2.026e+00 psi_std_x=1.133e-05 res_scaled=2.141e-01 grad_norm=5.038e-05 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 1500/4000 loss=1.432e-07 L_pde=1.432e-07 L_per=1.936e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.001e-02 lr=6.626e-04 psi_max=2.026e+00 psi_std_x=9.402e-06 res_scaled=1.945e-01 grad_norm=3.940e-05 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 1750/4000 loss=1.074e-07 L_pde=1.074e-07 L_per=1.628e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.501e-02 lr=6.064e-04 psi_max=2.026e+00 psi_std_x=8.211e-06 res_scaled=1.750e-01 grad_norm=3.497e-05 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 2000/4000 loss=9.647e-03 L_pde=9.647e-03 L_per=1.530e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.001e-02 lr=5.501e-04 psi_max=2.026e+00 psi_std_x=2.172e-05 res_scaled=3.617e-01 grad_norm=1.272e+00 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 2250/4000 loss=8.039e-07 L_pde=8.039e-07 L_per=2.039e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.501e-02 lr=4.938e-04 psi_max=2.040e+00 psi_std_x=7.643e-06 res_scaled=1.341e-01 grad_norm=9.225e-03 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 2500/4000 loss=1.213e-07 L_pde=1.213e-07 L_per=1.837e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.001e-02 lr=4.376e-04 psi_max=2.039e+00 psi_std_x=7.337e-06 res_scaled=1.166e-01 grad_norm=6.440e-05 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 2750/4000 loss=8.129e-08 L_pde=8.129e-08 L_per=1.593e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.501e-02 lr=3.813e-04 psi_max=2.039e+00 psi_std_x=6.832e-06 res_scaled=9.727e-02 grad_norm=4.655e-05 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 3000/4000 loss=6.935e-08 L_pde=6.935e-08 L_per=1.421e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.001e-02 lr=3.251e-04 psi_max=2.040e+00 psi_std_x=6.571e-06 res_scaled=7.784e-02 grad_norm=4.533e-05 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 3250/4000 loss=6.270e-08 L_pde=6.270e-08 L_per=1.313e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.500e-02 lr=2.688e-04 psi_max=2.040e+00 psi_std_x=6.442e-06 res_scaled=5.842e-02 grad_norm=4.727e-05 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 3500/4000 loss=5.838e-08 L_pde=5.838e-08 L_per=1.241e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.000e-02 lr=2.125e-04 psi_max=2.040e+00 psi_std_x=6.356e-06 res_scaled=3.900e-02 grad_norm=5.196e-05 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 step 3745/4000 loss=5.598e-08 L_pde=5.598e-08 L_per=1.194e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.510e-02 lr=1.574e-04 psi_max=2.040e+00 psi_std_x=6.319e-06 res_scaled=1.998e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 7/20 pass 1/2 residual 1.998e-02 met 2.000e-02; stop this pass
+[06] q_spread=9.736e+00 (tol 0.05)
+[06] film  load=5.146e-02 -> 5.616e-03 |ΔH|=6.933e+01 applied=5.000e-02 β=7.368e-04 res=1.998e-02 H[0.54, 3.97] trust
+[06] film+angle |Δκ|=6.215e-02 |Δθ|_∞=3.012e-02 θ in [1.264,2.272]
+[07] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 8/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 8/20 pass 1/2 balance(rom): L_pde=1.969e-03 w_per=0.000e+00 w_bc=0.000e+00
+outer 8/20 pass 1/2 step 1/4000 loss=1.969e-03 L_pde=1.969e-03 L_per=1.194e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=2.040e+00 psi_std_x=6.319e-06 res_scaled=3.877e-01 grad_norm=4.296e-01 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 250/4000 loss=1.133e-04 L_pde=1.133e-04 L_per=8.452e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=2.014e+00 psi_std_x=1.614e-05 res_scaled=3.100e-01 grad_norm=1.554e-01 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 500/4000 loss=1.300e-04 L_pde=1.300e-04 L_per=4.518e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.999e+00 psi_std_x=1.034e-05 res_scaled=2.826e-01 grad_norm=1.883e-01 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 750/4000 loss=2.384e-03 L_pde=2.384e-03 L_per=4.089e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=1.976e+00 psi_std_x=9.995e-06 res_scaled=3.109e-01 grad_norm=1.061e+00 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 1000/4000 loss=2.569e-05 L_pde=2.569e-05 L_per=6.460e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=1.975e+00 psi_std_x=1.181e-05 res_scaled=2.471e-01 grad_norm=9.123e-02 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 1250/4000 loss=1.237e-07 L_pde=1.237e-07 L_per=3.128e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.501e-02 lr=7.189e-04 psi_max=1.974e+00 psi_std_x=8.645e-06 res_scaled=2.213e-01 grad_norm=6.273e-05 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 1500/4000 loss=7.303e-08 L_pde=7.303e-08 L_per=2.442e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.001e-02 lr=6.626e-04 psi_max=1.973e+00 psi_std_x=8.112e-06 res_scaled=2.011e-01 grad_norm=3.995e-05 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 1750/4000 loss=5.778e-08 L_pde=5.778e-08 L_per=2.112e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.501e-02 lr=6.064e-04 psi_max=1.973e+00 psi_std_x=7.756e-06 res_scaled=1.809e-01 grad_norm=3.598e-05 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 2000/4000 loss=4.864e-08 L_pde=4.864e-08 L_per=1.843e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.001e-02 lr=5.501e-04 psi_max=1.972e+00 psi_std_x=7.289e-06 res_scaled=1.608e-01 grad_norm=3.386e-05 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 2250/4000 loss=4.220e-08 L_pde=4.220e-08 L_per=1.611e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.501e-02 lr=4.938e-04 psi_max=1.971e+00 psi_std_x=6.831e-06 res_scaled=1.407e-01 grad_norm=3.257e-05 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 2500/4000 loss=3.729e-08 L_pde=3.729e-08 L_per=1.416e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.001e-02 lr=4.376e-04 psi_max=1.971e+00 psi_std_x=6.421e-06 res_scaled=1.206e-01 grad_norm=3.194e-05 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 2750/4000 loss=3.342e-08 L_pde=3.342e-08 L_per=1.255e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.501e-02 lr=3.813e-04 psi_max=1.970e+00 psi_std_x=6.062e-06 res_scaled=1.005e-01 grad_norm=3.196e-05 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 3000/4000 loss=3.035e-08 L_pde=3.035e-08 L_per=1.125e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.001e-02 lr=3.251e-04 psi_max=1.969e+00 psi_std_x=5.767e-06 res_scaled=8.040e-02 grad_norm=3.279e-05 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 3250/4000 loss=2.798e-08 L_pde=2.798e-08 L_per=1.022e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.500e-02 lr=2.688e-04 psi_max=1.969e+00 psi_std_x=5.530e-06 res_scaled=6.030e-02 grad_norm=3.474e-05 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 3500/4000 loss=2.631e-08 L_pde=2.631e-08 L_per=9.419e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.000e-02 lr=2.125e-04 psi_max=1.968e+00 psi_std_x=5.352e-06 res_scaled=4.020e-02 grad_norm=3.855e-05 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 3750/4000 loss=2.549e-08 L_pde=2.549e-08 L_per=8.811e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.500e-02 lr=1.563e-04 psi_max=1.968e+00 psi_std_x=5.225e-06 res_scaled=2.011e-02 grad_norm=4.603e-05 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 step 3752/4000 loss=2.548e-08 L_pde=2.548e-08 L_per=8.807e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.496e-02 lr=1.558e-04 psi_max=1.968e+00 psi_std_x=5.224e-06 res_scaled=1.995e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 8/20 pass 1/2 residual 1.995e-02 met 2.000e-02; stop this pass
+[07] q_spread=9.894e+00 (tol 0.05)
+[07] film  load=9.315e-03 -> 9.315e-03 |ΔH|=3.215e+01 applied=2.369e-02 β=7.368e-04 res=1.995e-02 H[0.56, 3.96]
+[07] film+angle |Δκ|=8.159e-02 |Δθ|_∞=4.005e-02 θ in [1.250,2.287]
+[08] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 9/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 9/20 pass 1/2 balance(rom): L_pde=1.299e-02 w_per=0.000e+00 w_bc=0.000e+00
+outer 9/20 pass 1/2 step 1/4000 loss=1.299e-02 L_pde=1.299e-02 L_per=8.807e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.968e+00 psi_std_x=5.224e-06 res_scaled=6.690e-01 grad_norm=1.392e+00 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 250/4000 loss=3.021e-05 L_pde=3.021e-05 L_per=6.552e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=1.985e+00 psi_std_x=1.671e-05 res_scaled=4.055e-01 grad_norm=7.773e-02 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 500/4000 loss=1.429e-04 L_pde=1.429e-04 L_per=4.210e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.959e+00 psi_std_x=1.033e-05 res_scaled=3.935e-01 grad_norm=2.137e-01 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 750/4000 loss=6.665e-08 L_pde=6.665e-08 L_per=2.336e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=1.956e+00 psi_std_x=7.194e-06 res_scaled=3.551e-01 grad_norm=1.179e-03 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 1000/4000 loss=3.690e-08 L_pde=3.690e-08 L_per=1.548e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=1.954e+00 psi_std_x=6.584e-06 res_scaled=3.277e-01 grad_norm=4.271e-05 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 1250/4000 loss=2.925e-08 L_pde=2.925e-08 L_per=1.317e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.501e-02 lr=7.189e-04 psi_max=1.953e+00 psi_std_x=6.294e-06 res_scaled=3.005e-01 grad_norm=3.791e-05 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 1500/4000 loss=2.500e-08 L_pde=2.500e-08 L_per=1.163e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.001e-02 lr=6.626e-04 psi_max=1.952e+00 psi_std_x=5.901e-06 res_scaled=2.732e-01 grad_norm=3.472e-05 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 1750/4000 loss=2.196e-08 L_pde=2.196e-08 L_per=1.040e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.501e-02 lr=6.064e-04 psi_max=1.951e+00 psi_std_x=5.522e-06 res_scaled=2.459e-01 grad_norm=3.245e-05 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 2000/4000 loss=2.750e-06 L_pde=2.750e-06 L_per=1.937e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.001e-02 lr=5.501e-04 psi_max=1.933e+00 psi_std_x=6.478e-06 res_scaled=2.192e-01 grad_norm=2.177e-02 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 2250/4000 loss=5.146e-08 L_pde=5.146e-08 L_per=1.163e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.501e-02 lr=4.938e-04 psi_max=1.932e+00 psi_std_x=5.553e-06 res_scaled=1.912e-01 grad_norm=1.184e-03 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 2500/4000 loss=3.110e-08 L_pde=3.110e-08 L_per=1.013e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.001e-02 lr=4.376e-04 psi_max=1.932e+00 psi_std_x=5.325e-06 res_scaled=1.640e-01 grad_norm=5.921e-04 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 2750/4000 loss=2.685e-08 L_pde=2.685e-08 L_per=9.202e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.501e-02 lr=3.813e-04 psi_max=1.932e+00 psi_std_x=5.164e-06 res_scaled=1.367e-01 grad_norm=5.118e-04 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 3000/4000 loss=2.417e-08 L_pde=2.417e-08 L_per=8.680e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.001e-02 lr=3.251e-04 psi_max=1.932e+00 psi_std_x=5.043e-06 res_scaled=1.094e-01 grad_norm=4.426e-04 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 3250/4000 loss=2.296e-08 L_pde=2.296e-08 L_per=8.300e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.500e-02 lr=2.688e-04 psi_max=1.931e+00 psi_std_x=4.945e-06 res_scaled=8.221e-02 grad_norm=3.902e-04 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 3500/4000 loss=2.233e-08 L_pde=2.233e-08 L_per=8.005e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.000e-02 lr=2.125e-04 psi_max=1.931e+00 psi_std_x=4.868e-06 res_scaled=5.474e-02 grad_norm=3.525e-04 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 3750/4000 loss=2.470e-08 L_pde=2.470e-08 L_per=7.847e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.500e-02 lr=1.563e-04 psi_max=1.931e+00 psi_std_x=4.820e-06 res_scaled=2.778e-02 grad_norm=5.348e-04 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 step 3816/4000 loss=3.090e-08 L_pde=3.090e-08 L_per=7.737e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.368e-02 lr=1.414e-04 psi_max=1.931e+00 psi_std_x=4.810e-06 res_scaled=1.974e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 9/20 pass 1/2 residual 1.974e-02 met 2.000e-02; stop this pass
+[08] q_spread=9.824e+00 (tol 0.05)
+[08] film  load=6.165e-03 -> 6.165e-03 |ΔH|=3.686e+01 applied=1.358e-02 β=3.684e-04 res=1.974e-02 H[0.58, 3.96]
+[08] film+angle |Δκ|=7.215e-02 |Δθ|_∞=3.574e-02 θ in [1.241,2.291]
+[09] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 10/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 10/20 pass 1/2 balance(rom): L_pde=3.788e-03 w_per=0.000e+00 w_bc=0.000e+00
+outer 10/20 pass 1/2 step 1/4000 loss=3.788e-03 L_pde=3.788e-03 L_per=7.737e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.931e+00 psi_std_x=4.810e-06 res_scaled=3.845e-01 grad_norm=6.625e-01 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 250/4000 loss=3.960e-05 L_pde=3.960e-05 L_per=2.292e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=1.905e+00 psi_std_x=8.810e-06 res_scaled=4.120e-01 grad_norm=9.230e-02 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 500/4000 loss=3.927e-08 L_pde=3.927e-08 L_per=1.851e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.902e+00 psi_std_x=8.740e-06 res_scaled=3.836e-01 grad_norm=4.138e-05 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 750/4000 loss=2.625e-08 L_pde=2.625e-08 L_per=1.769e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=1.900e+00 psi_std_x=8.601e-06 res_scaled=3.561e-01 grad_norm=3.210e-05 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 1000/4000 loss=1.315e-02 L_pde=1.315e-02 L_per=2.535e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=1.956e+00 psi_std_x=3.229e-05 res_scaled=6.141e-01 grad_norm=1.767e+00 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 1250/4000 loss=5.280e-07 L_pde=5.280e-07 L_per=4.707e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.501e-02 lr=7.189e-04 psi_max=1.903e+00 psi_std_x=1.196e-05 res_scaled=3.016e-01 grad_norm=5.229e-03 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 1500/4000 loss=5.669e-08 L_pde=5.669e-08 L_per=2.507e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.001e-02 lr=6.626e-04 psi_max=1.901e+00 psi_std_x=8.392e-06 res_scaled=2.741e-01 grad_norm=5.186e-05 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 1750/4000 loss=3.902e-08 L_pde=3.902e-08 L_per=1.920e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.501e-02 lr=6.064e-04 psi_max=1.899e+00 psi_std_x=7.115e-06 res_scaled=2.467e-01 grad_norm=4.580e-05 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 2000/4000 loss=3.116e-08 L_pde=3.116e-08 L_per=1.637e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.001e-02 lr=5.501e-04 psi_max=1.897e+00 psi_std_x=6.660e-06 res_scaled=2.192e-01 grad_norm=4.347e-05 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 2250/4000 loss=2.666e-08 L_pde=2.666e-08 L_per=1.460e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.501e-02 lr=4.938e-04 psi_max=1.895e+00 psi_std_x=6.356e-06 res_scaled=1.918e-01 grad_norm=4.218e-05 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 2500/4000 loss=2.377e-08 L_pde=2.377e-08 L_per=1.328e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.001e-02 lr=4.376e-04 psi_max=1.893e+00 psi_std_x=6.086e-06 res_scaled=1.644e-01 grad_norm=4.174e-05 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 2750/4000 loss=2.178e-08 L_pde=2.178e-08 L_per=1.217e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.501e-02 lr=3.813e-04 psi_max=1.891e+00 psi_std_x=5.830e-06 res_scaled=1.371e-01 grad_norm=4.217e-05 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 3000/4000 loss=2.043e-08 L_pde=2.043e-08 L_per=1.121e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.001e-02 lr=3.251e-04 psi_max=1.889e+00 psi_std_x=5.581e-06 res_scaled=1.097e-01 grad_norm=4.368e-05 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 3250/4000 loss=1.967e-08 L_pde=1.967e-08 L_per=1.036e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.500e-02 lr=2.688e-04 psi_max=1.887e+00 psi_std_x=5.354e-06 res_scaled=8.231e-02 grad_norm=4.672e-05 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 3500/4000 loss=1.965e-08 L_pde=1.965e-08 L_per=9.609e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.000e-02 lr=2.125e-04 psi_max=1.885e+00 psi_std_x=5.150e-06 res_scaled=5.494e-02 grad_norm=5.232e-05 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 3750/4000 loss=2.100e-08 L_pde=2.100e-08 L_per=8.943e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.500e-02 lr=1.563e-04 psi_max=1.883e+00 psi_std_x=4.974e-06 res_scaled=2.758e-02 grad_norm=6.297e-05 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 step 3820/4000 loss=2.185e-08 L_pde=2.185e-08 L_per=8.768e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.360e-02 lr=1.405e-04 psi_max=1.882e+00 psi_std_x=4.931e-06 res_scaled=1.992e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 10/20 pass 1/2 residual 1.992e-02 met 2.000e-02; stop this pass
+[09] q_spread=9.864e+00 (tol 0.05)
+[09] film  load=7.599e-03 -> 7.599e-03 |ΔH|=3.330e+01 applied=1.227e-02 β=3.684e-04 res=1.992e-02 H[0.59, 3.96]
+[09] film+angle |Δκ|=4.692e-02 |Δθ|_∞=2.313e-02 θ in [1.236,2.289]
+[10] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 11/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 11/20 pass 1/2 balance(rom): L_pde=2.815e-03 w_per=0.000e+00 w_bc=0.000e+00
+outer 11/20 pass 1/2 step 1/4000 loss=2.815e-03 L_pde=2.815e-03 L_per=8.768e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.882e+00 psi_std_x=4.931e-06 res_scaled=3.006e-01 grad_norm=4.692e-01 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 250/4000 loss=7.901e-05 L_pde=7.901e-05 L_per=3.229e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=1.894e+00 psi_std_x=8.653e-06 res_scaled=2.754e-01 grad_norm=1.109e-01 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 500/4000 loss=3.461e-08 L_pde=3.461e-08 L_per=1.947e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.889e+00 psi_std_x=7.208e-06 res_scaled=2.575e-01 grad_norm=4.105e-05 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 750/4000 loss=2.031e-08 L_pde=2.031e-08 L_per=1.515e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=1.887e+00 psi_std_x=7.137e-06 res_scaled=2.390e-01 grad_norm=2.256e-05 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 1000/4000 loss=1.568e-08 L_pde=1.568e-08 L_per=1.313e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=1.886e+00 psi_std_x=6.759e-06 res_scaled=2.205e-01 grad_norm=1.942e-05 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 1250/4000 loss=1.291e-08 L_pde=1.291e-08 L_per=1.160e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.501e-02 lr=7.189e-04 psi_max=1.884e+00 psi_std_x=6.344e-06 res_scaled=2.022e-01 grad_norm=2.047e-05 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 1500/4000 loss=2.345e-06 L_pde=2.345e-06 L_per=4.064e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.001e-02 lr=6.626e-04 psi_max=1.768e+00 psi_std_x=1.210e-05 res_scaled=1.833e-01 grad_norm=2.150e-02 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 1750/4000 loss=4.586e-08 L_pde=4.586e-08 L_per=2.458e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.501e-02 lr=6.064e-04 psi_max=1.766e+00 psi_std_x=9.147e-06 res_scaled=1.655e-01 grad_norm=4.394e-05 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 2000/4000 loss=2.698e-08 L_pde=2.698e-08 L_per=1.776e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.001e-02 lr=5.501e-04 psi_max=1.764e+00 psi_std_x=7.769e-06 res_scaled=1.471e-01 grad_norm=2.840e-05 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 2250/4000 loss=2.011e-08 L_pde=2.011e-08 L_per=1.424e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.501e-02 lr=4.938e-04 psi_max=1.762e+00 psi_std_x=6.940e-06 res_scaled=1.288e-01 grad_norm=2.711e-05 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 2500/4000 loss=1.662e-08 L_pde=1.662e-08 L_per=1.223e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.001e-02 lr=4.376e-04 psi_max=1.759e+00 psi_std_x=6.411e-06 res_scaled=1.104e-01 grad_norm=2.668e-05 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 2750/4000 loss=1.456e-08 L_pde=1.456e-08 L_per=1.094e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.501e-02 lr=3.813e-04 psi_max=1.757e+00 psi_std_x=6.040e-06 res_scaled=9.198e-02 grad_norm=2.688e-05 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 3000/4000 loss=1.325e-08 L_pde=1.325e-08 L_per=1.001e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.001e-02 lr=3.251e-04 psi_max=1.755e+00 psi_std_x=5.757e-06 res_scaled=7.360e-02 grad_norm=2.781e-05 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 3250/4000 loss=1.243e-08 L_pde=1.243e-08 L_per=9.285e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.500e-02 lr=2.688e-04 psi_max=1.753e+00 psi_std_x=5.527e-06 res_scaled=5.522e-02 grad_norm=2.973e-05 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 3500/4000 loss=1.206e-08 L_pde=1.206e-08 L_per=8.700e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.000e-02 lr=2.125e-04 psi_max=1.752e+00 psi_std_x=5.342e-06 res_scaled=3.685e-02 grad_norm=3.328e-05 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 step 3730/4000 loss=1.227e-08 L_pde=1.227e-08 L_per=8.261e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.540e-02 lr=1.608e-04 psi_max=1.750e+00 psi_std_x=5.202e-06 res_scaled=1.995e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 11/20 pass 1/2 residual 1.995e-02 met 2.000e-02; stop this pass
+[10] q_spread=9.912e+00 (tol 0.05)
+[10] film  load=4.810e-04 -> 4.810e-04 |ΔH|=2.218e+01 applied=1.021e-02 β=4.605e-04 res=1.995e-02 H[0.59, 3.96]
+[10] film+angle |Δκ|=3.237e-02 |Δθ|_∞=1.587e-02 θ in [1.234,2.285]
+[11] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 12/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 12/20 pass 1/2 balance(rom): L_pde=1.995e-03 w_per=0.000e+00 w_bc=0.000e+00
+outer 12/20 pass 1/2 step 1/4000 loss=1.995e-03 L_pde=1.995e-03 L_per=8.261e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.750e+00 psi_std_x=5.202e-06 res_scaled=2.438e-01 grad_norm=3.857e-01 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 1/2 step 250/4000 loss=2.012e-04 L_pde=2.012e-04 L_per=2.351e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=1.860e+00 psi_std_x=7.721e-06 res_scaled=2.411e-01 grad_norm=1.697e-01 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 1/2 step 500/4000 loss=5.227e-05 L_pde=5.227e-05 L_per=2.049e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.814e+00 psi_std_x=1.039e-05 res_scaled=2.099e-01 grad_norm=1.138e-01 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 1/2 residual blew up to 4.316e+00 at step 690; restore best res=1.387e-01 and stop this pass
+[11] inner res=1.387e-01 > 2.000e-02 psi_max=1.895e+00 psi_std_x=1.304e-05 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+[11] soft-tilt hold eps=0.02 lr=0.0001 for 4000 steps (target res < 0.02)
+outer 12/20 pass 2/2 colloc: 2671 extra PDE points (base 15424)
+outer 12/20 pass 2/2 balance(rom): L_pde=8.977e-04 w_per=0.000e+00 w_bc=0.000e+00
+outer 12/20 pass 2/2 step 1/4000 loss=8.973e-04 L_pde=8.973e-04 L_per=3.894e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.895e+00 psi_std_x=1.314e-05 res_scaled=1.387e-01 grad_norm=5.393e-01 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 250/4000 loss=1.168e-07 L_pde=8.828e-08 L_per=5.793e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.888e+00 psi_std_x=4.522e-06 res_scaled=2.006e-01 grad_norm=8.002e-05 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 500/4000 loss=4.134e-08 L_pde=3.104e-08 L_per=2.047e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.887e+00 psi_std_x=2.830e-06 res_scaled=1.871e-01 grad_norm=2.880e-05 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 750/4000 loss=2.598e-08 L_pde=2.008e-08 L_per=1.154e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.887e+00 psi_std_x=2.136e-06 res_scaled=1.738e-01 grad_norm=2.766e-04 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 1000/4000 loss=1.706e-08 L_pde=1.706e-08 L_per=3.008e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.882e+00 psi_std_x=3.105e-06 res_scaled=1.605e-01 grad_norm=2.348e-04 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 1250/4000 loss=1.215e-08 L_pde=1.215e-08 L_per=3.590e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.881e+00 psi_std_x=3.400e-06 res_scaled=1.471e-01 grad_norm=2.349e-05 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 1500/4000 loss=9.954e-09 L_pde=9.954e-09 L_per=3.926e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.881e+00 psi_std_x=3.532e-06 res_scaled=1.337e-01 grad_norm=2.459e-04 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 1750/4000 loss=1.212e-08 L_pde=1.212e-08 L_per=4.504e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.875e+00 psi_std_x=4.042e-06 res_scaled=1.204e-01 grad_norm=2.751e-04 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 2000/4000 loss=8.569e-09 L_pde=8.569e-09 L_per=4.171e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.874e+00 psi_std_x=3.810e-06 res_scaled=1.070e-01 grad_norm=2.418e-05 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 2250/4000 loss=7.680e-09 L_pde=7.680e-09 L_per=4.074e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.873e+00 psi_std_x=3.693e-06 res_scaled=9.363e-02 grad_norm=2.117e-05 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 2500/4000 loss=6.884e-09 L_pde=6.884e-09 L_per=4.000e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.872e+00 psi_std_x=3.622e-06 res_scaled=8.026e-02 grad_norm=1.863e-05 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 2750/4000 loss=6.179e-09 L_pde=6.179e-09 L_per=3.923e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.872e+00 psi_std_x=3.564e-06 res_scaled=6.688e-02 grad_norm=1.645e-05 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 3000/4000 loss=5.549e-09 L_pde=5.549e-09 L_per=3.828e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.871e+00 psi_std_x=3.510e-06 res_scaled=5.351e-02 grad_norm=1.456e-05 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 3250/4000 loss=3.157e-05 L_pde=3.157e-05 L_per=4.119e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.852e+00 psi_std_x=4.689e-06 res_scaled=3.534e-02 grad_norm=6.046e-02 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 3500/4000 loss=8.621e-09 L_pde=8.621e-09 L_per=3.250e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.850e+00 psi_std_x=3.574e-06 res_scaled=2.682e-02 grad_norm=4.099e-05 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 step 3628/4000 loss=7.967e-09 L_pde=7.967e-09 L_per=3.294e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.850e+00 psi_std_x=3.486e-06 res_scaled=1.998e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 12/20 pass 2/2 residual 1.998e-02 met 2.000e-02; stop this pass
+[11] soft-tilt hold ok at eps=0.02 res=1.998e-02; next pass descends toward 0.001
+[11] q_spread=9.985e+00 (tol 0.05)
+[11] film  load=2.650e-03 -> 2.650e-03 |ΔH|=2.573e+01 applied=5.923e-03 β=2.303e-04 res=1.998e-02 H[0.60, 3.96]
+[11] film+angle |Δκ|=2.721e-02 |Δθ|_∞=1.329e-02 θ in [1.233,2.282]
+[12] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 13/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 13/20 pass 1/2 balance(rom): L_pde=6.081e-04 w_per=0.000e+00 w_bc=0.000e+00
+outer 13/20 pass 1/2 step 1/4000 loss=6.081e-04 L_pde=6.081e-04 L_per=3.294e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.850e+00 psi_std_x=3.486e-06 res_scaled=1.812e-01 grad_norm=1.654e-01 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 250/4000 loss=2.057e-04 L_pde=2.057e-04 L_per=4.098e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=1.753e+00 psi_std_x=1.465e-05 res_scaled=1.827e-01 grad_norm=1.346e-01 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 500/4000 loss=4.531e-08 L_pde=4.531e-08 L_per=9.803e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.754e+00 psi_std_x=6.659e-06 res_scaled=1.635e-01 grad_norm=4.740e-05 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 750/4000 loss=2.447e-08 L_pde=2.447e-08 L_per=8.886e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=1.752e+00 psi_std_x=6.520e-06 res_scaled=1.517e-01 grad_norm=1.726e-05 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 1000/4000 loss=3.482e-03 L_pde=3.482e-03 L_per=2.603e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=1.754e+00 psi_std_x=3.520e-05 res_scaled=2.939e-01 grad_norm=1.015e+00 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 1250/4000 loss=8.731e-08 L_pde=8.731e-08 L_per=2.697e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.501e-02 lr=7.189e-04 psi_max=1.737e+00 psi_std_x=7.914e-06 res_scaled=1.284e-01 grad_norm=2.427e-03 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 1500/4000 loss=3.004e-08 L_pde=3.004e-08 L_per=1.509e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.001e-02 lr=6.626e-04 psi_max=1.735e+00 psi_std_x=6.943e-06 res_scaled=1.167e-01 grad_norm=3.274e-04 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 1750/4000 loss=2.124e-08 L_pde=2.124e-08 L_per=1.184e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.501e-02 lr=6.064e-04 psi_max=1.734e+00 psi_std_x=6.279e-06 res_scaled=1.050e-01 grad_norm=3.033e-04 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 2000/4000 loss=1.679e-08 L_pde=1.679e-08 L_per=1.000e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.001e-02 lr=5.501e-04 psi_max=1.732e+00 psi_std_x=5.952e-06 res_scaled=9.339e-02 grad_norm=2.997e-04 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 2250/4000 loss=1.330e-08 L_pde=1.330e-08 L_per=8.827e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.501e-02 lr=4.938e-04 psi_max=1.730e+00 psi_std_x=5.717e-06 res_scaled=8.169e-02 grad_norm=1.533e-04 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 2500/4000 loss=1.151e-08 L_pde=1.151e-08 L_per=7.988e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.001e-02 lr=4.376e-04 psi_max=1.729e+00 psi_std_x=5.517e-06 res_scaled=7.006e-02 grad_norm=1.889e-04 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 2750/4000 loss=9.866e-09 L_pde=9.866e-09 L_per=7.321e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.501e-02 lr=3.813e-04 psi_max=1.727e+00 psi_std_x=5.342e-06 res_scaled=5.838e-02 grad_norm=1.036e-04 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 3000/4000 loss=9.216e-09 L_pde=9.216e-09 L_per=6.761e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.001e-02 lr=3.251e-04 psi_max=1.725e+00 psi_std_x=5.189e-06 res_scaled=4.674e-02 grad_norm=2.140e-04 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 3250/4000 loss=8.288e-09 L_pde=8.288e-09 L_per=6.281e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.500e-02 lr=2.688e-04 psi_max=1.724e+00 psi_std_x=5.047e-06 res_scaled=3.505e-02 grad_norm=1.703e-04 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 3500/4000 loss=7.996e-09 L_pde=7.996e-09 L_per=5.871e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.000e-02 lr=2.125e-04 psi_max=1.722e+00 psi_std_x=4.918e-06 res_scaled=2.343e-02 grad_norm=1.834e-04 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 step 3573/4000 loss=7.756e-09 L_pde=7.756e-09 L_per=5.769e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.854e-02 lr=1.961e-04 psi_max=1.721e+00 psi_std_x=4.884e-06 res_scaled=2.000e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 13/20 pass 1/2 residual 2.000e-02 met 2.000e-02; stop this pass
+[12] q_spread=1.015e+01 (tol 0.05)
+[12] film  load=3.995e-03 -> 3.995e-03 |ΔH|=1.636e+01 applied=3.768e-03 β=2.303e-04 res=2.000e-02 H[0.60, 3.96]
+[12] film+angle |Δκ|=1.854e-02 |Δθ|_∞=9.021e-03 θ in [1.232,2.279]
+[13] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 14/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 14/20 pass 1/2 balance(rom): L_pde=2.818e-04 w_per=0.000e+00 w_bc=0.000e+00
+outer 14/20 pass 1/2 step 1/4000 loss=2.818e-04 L_pde=2.818e-04 L_per=5.769e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.721e+00 psi_std_x=4.884e-06 res_scaled=1.300e-01 grad_norm=1.105e-01 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 step 250/4000 loss=1.034e-05 L_pde=1.034e-05 L_per=1.038e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=1.742e+00 psi_std_x=5.683e-06 res_scaled=1.121e-01 grad_norm=5.823e-02 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 step 500/4000 loss=2.295e-05 L_pde=2.295e-05 L_per=1.229e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.731e+00 psi_std_x=8.268e-06 res_scaled=1.037e-01 grad_norm=5.389e-02 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 step 750/4000 loss=5.133e-05 L_pde=5.133e-05 L_per=1.993e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=1.706e+00 psi_std_x=7.943e-06 res_scaled=1.090e-01 grad_norm=8.500e-02 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 step 1000/4000 loss=1.384e-08 L_pde=1.384e-08 L_per=1.382e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=1.711e+00 psi_std_x=7.634e-06 res_scaled=9.605e-02 grad_norm=5.621e-05 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 step 1250/4000 loss=9.483e-09 L_pde=9.483e-09 L_per=1.123e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.501e-02 lr=7.189e-04 psi_max=1.710e+00 psi_std_x=7.116e-06 res_scaled=8.811e-02 grad_norm=1.072e-05 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 step 1500/4000 loss=7.306e-09 L_pde=7.306e-09 L_per=9.132e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.001e-02 lr=6.626e-04 psi_max=1.709e+00 psi_std_x=6.487e-06 res_scaled=8.013e-02 grad_norm=9.787e-06 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 step 1750/4000 loss=5.939e-09 L_pde=5.939e-09 L_per=7.544e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.501e-02 lr=6.064e-04 psi_max=1.708e+00 psi_std_x=5.930e-06 res_scaled=7.212e-02 grad_norm=9.139e-06 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 step 2000/4000 loss=5.013e-09 L_pde=5.013e-09 L_per=6.409e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.001e-02 lr=5.501e-04 psi_max=1.707e+00 psi_std_x=5.474e-06 res_scaled=6.412e-02 grad_norm=8.692e-06 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 step 2250/4000 loss=4.341e-09 L_pde=4.341e-09 L_per=5.585e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.501e-02 lr=4.938e-04 psi_max=1.706e+00 psi_std_x=5.090e-06 res_scaled=5.611e-02 grad_norm=8.410e-06 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 step 2500/4000 loss=3.834e-09 L_pde=3.834e-09 L_per=4.982e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.001e-02 lr=4.376e-04 psi_max=1.705e+00 psi_std_x=4.779e-06 res_scaled=4.810e-02 grad_norm=8.278e-06 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 step 2750/4000 loss=3.444e-09 L_pde=3.444e-09 L_per=4.535e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.501e-02 lr=3.813e-04 psi_max=1.704e+00 psi_std_x=4.535e-06 res_scaled=4.009e-02 grad_norm=8.311e-06 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 step 3000/4000 loss=3.140e-09 L_pde=3.140e-09 L_per=4.188e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.001e-02 lr=3.251e-04 psi_max=1.703e+00 psi_std_x=4.344e-06 res_scaled=3.209e-02 grad_norm=8.549e-06 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 step 3250/4000 loss=2.907e-09 L_pde=2.907e-09 L_per=3.907e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.500e-02 lr=2.688e-04 psi_max=1.702e+00 psi_std_x=4.189e-06 res_scaled=2.408e-02 grad_norm=9.079e-06 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 step 3378/4000 loss=2.814e-09 L_pde=2.814e-09 L_per=3.781e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.244e-02 lr=2.400e-04 psi_max=1.701e+00 psi_std_x=4.120e-06 res_scaled=1.998e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 14/20 pass 1/2 residual 1.998e-02 met 2.000e-02; stop this pass
+[13] q_spread=1.023e+01 (tol 0.05)
+[13] film  load=1.124e-03 -> 1.124e-03 |ΔH|=2.024e+01 applied=2.330e-03 β=1.151e-04 res=1.998e-02 H[0.60, 3.96]
+[13] film+angle |Δκ|=1.417e-02 |Δθ|_∞=6.875e-03 θ in [1.231,2.277]
+[14] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 15/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 15/20 pass 1/2 balance(rom): L_pde=1.146e-04 w_per=0.000e+00 w_bc=0.000e+00
+outer 15/20 pass 1/2 step 1/4000 loss=1.147e-04 L_pde=1.147e-04 L_per=3.781e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.701e+00 psi_std_x=4.120e-06 res_scaled=1.001e-01 grad_norm=6.640e-02 theta_min=1.0000 cav=0.0%
+outer 15/20 pass 1/2 step 250/4000 loss=2.234e-06 L_pde=2.234e-06 L_per=1.796e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=1.712e+00 psi_std_x=1.013e-05 res_scaled=8.377e-02 grad_norm=1.428e-02 theta_min=1.0000 cav=0.0%
+outer 15/20 pass 1/2 step 500/4000 loss=5.395e-04 L_pde=5.395e-04 L_per=2.346e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.707e+00 psi_std_x=1.073e-05 res_scaled=8.661e-02 grad_norm=1.737e-01 theta_min=1.0000 cav=0.0%
+outer 15/20 pass 1/2 step 750/4000 loss=2.413e-06 L_pde=2.413e-06 L_per=1.493e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=1.705e+00 psi_std_x=8.490e-06 res_scaled=7.978e-02 grad_norm=2.956e-02 theta_min=1.0000 cav=0.0%
+outer 15/20 pass 1/2 step 1000/4000 loss=1.680e-05 L_pde=1.680e-05 L_per=1.571e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=1.702e+00 psi_std_x=8.216e-06 res_scaled=8.816e-02 grad_norm=4.747e-02 theta_min=1.0000 cav=0.0%
+outer 15/20 pass 1/2 step 1250/4000 loss=2.195e-06 L_pde=2.195e-06 L_per=1.466e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.501e-02 lr=7.189e-04 psi_max=1.700e+00 psi_std_x=8.118e-06 res_scaled=6.458e-02 grad_norm=1.600e-02 theta_min=1.0000 cav=0.0%
+outer 15/20 pass 1/2 step 1500/4000 loss=1.368e-05 L_pde=1.368e-05 L_per=1.102e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.001e-02 lr=6.626e-04 psi_max=1.698e+00 psi_std_x=6.967e-06 res_scaled=6.330e-02 grad_norm=5.790e-02 theta_min=1.0000 cav=0.0%
+outer 15/20 pass 1/2 step 1750/4000 loss=3.681e-05 L_pde=3.681e-05 L_per=1.143e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.501e-02 lr=6.064e-04 psi_max=1.691e+00 psi_std_x=7.166e-06 res_scaled=6.210e-02 grad_norm=6.106e-02 theta_min=1.0000 cav=0.0%
+outer 15/20 pass 1/2 step 2000/4000 loss=5.121e-06 L_pde=5.121e-06 L_per=9.413e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.001e-02 lr=5.501e-04 psi_max=1.691e+00 psi_std_x=6.541e-06 res_scaled=4.316e-02 grad_norm=3.190e-02 theta_min=1.0000 cav=0.0%
+outer 15/20 pass 1/2 step 2250/4000 loss=4.630e-07 L_pde=4.630e-07 L_per=8.339e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.501e-02 lr=4.938e-04 psi_max=1.691e+00 psi_std_x=6.221e-06 res_scaled=4.077e-02 grad_norm=6.962e-03 theta_min=1.0000 cav=0.0%
+outer 15/20 pass 1/2 step 2500/4000 loss=4.028e-06 L_pde=4.028e-06 L_per=8.503e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.001e-02 lr=4.376e-04 psi_max=1.691e+00 psi_std_x=6.007e-06 res_scaled=4.454e-02 grad_norm=1.783e-02 theta_min=1.0000 cav=0.0%
+outer 15/20 pass 1/2 step 2750/4000 loss=1.009e-08 L_pde=1.009e-08 L_per=7.070e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.501e-02 lr=3.813e-04 psi_max=1.690e+00 psi_std_x=5.565e-06 res_scaled=2.940e-02 grad_norm=5.086e-04 theta_min=1.0000 cav=0.0%
+outer 15/20 pass 1/2 step 3000/4000 loss=4.439e-09 L_pde=4.439e-09 L_per=6.146e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.001e-02 lr=3.251e-04 psi_max=1.690e+00 psi_std_x=5.171e-06 res_scaled=2.343e-02 grad_norm=1.250e-04 theta_min=1.0000 cav=0.0%
+outer 15/20 pass 1/2 step 3146/4000 loss=4.139e-09 L_pde=4.139e-09 L_per=5.623e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=3.708e-02 lr=2.922e-04 psi_max=1.689e+00 psi_std_x=4.949e-06 res_scaled=1.999e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 15/20 pass 1/2 residual 1.999e-02 met 2.000e-02; stop this pass
+[14] q_spread=1.027e+01 (tol 0.05)
+[14] film  load=1.092e-03 -> 1.092e-03 |ΔH|=1.843e+01 applied=2.122e-03 β=1.151e-04 res=1.999e-02 H[0.61, 3.96]
+[15] soft-tilt hold eps=0.02 lr=0.0001 for 4000 steps (target res < 0.02)
+outer 16/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 16/20 pass 1/2 balance(rom): L_pde=6.704e-05 w_per=0.000e+00 w_bc=0.000e+00
+outer 16/20 pass 1/2 step 1/4000 loss=6.704e-05 L_pde=6.704e-05 L_per=5.623e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.689e+00 psi_std_x=4.949e-06 res_scaled=4.123e-02 grad_norm=5.393e-02 theta_min=1.0000 cav=0.0%
+outer 16/20 pass 1/2 step 31/4000 loss=2.268e-05 L_pde=2.268e-05 L_per=5.820e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.698e+00 psi_std_x=4.961e-06 res_scaled=1.925e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 16/20 pass 1/2 residual 1.925e-02 met 2.000e-02; stop this pass
+[15] q_spread=1.028e+01 (tol 0.05)
+[15] film  load=5.800e-04 -> 5.800e-04 |ΔH|=1.843e+01 applied=2.652e-03 β=1.439e-04 res=1.925e-02 H[0.61, 3.95]
+[15] film+angle |Δκ|=1.094e-02 |Δθ|_∞=5.298e-03 θ in [1.231,2.275]
+[16] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 17/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 17/20 pass 1/2 balance(rom): L_pde=1.632e-04 w_per=0.000e+00 w_bc=0.000e+00
+outer 17/20 pass 1/2 step 1/4000 loss=1.632e-04 L_pde=1.632e-04 L_per=5.820e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.698e+00 psi_std_x=4.961e-06 res_scaled=8.153e-02 grad_norm=1.082e-01 theta_min=1.0000 cav=0.0%
+outer 17/20 pass 1/2 step 250/4000 loss=4.605e-08 L_pde=3.443e-08 L_per=3.249e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=1.725e+00 psi_std_x=3.851e-06 res_scaled=6.808e-02 grad_norm=4.892e-05 theta_min=1.0000 cav=0.0%
+outer 17/20 pass 1/2 step 500/4000 loss=2.125e-02 L_pde=2.125e-02 L_per=1.050e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.720e+00 psi_std_x=4.635e-06 res_scaled=6.479e-01 grad_norm=1.813e+00 theta_min=1.0000 cav=0.0%
+outer 17/20 pass 1/2 step 750/4000 loss=4.659e-08 L_pde=4.659e-08 L_per=9.447e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=1.658e+00 psi_std_x=5.501e-06 res_scaled=5.895e-02 grad_norm=1.320e-03 theta_min=1.0000 cav=0.0%
+outer 17/20 pass 1/2 step 1000/4000 loss=1.434e-08 L_pde=1.434e-08 L_per=4.929e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=1.658e+00 psi_std_x=4.464e-06 res_scaled=5.430e-02 grad_norm=1.136e-05 theta_min=1.0000 cav=0.0%
+outer 17/20 pass 1/2 step 1250/4000 loss=9.231e-09 L_pde=9.231e-09 L_per=3.742e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.501e-02 lr=7.189e-04 psi_max=1.657e+00 psi_std_x=3.874e-06 res_scaled=4.977e-02 grad_norm=8.793e-06 theta_min=1.0000 cav=0.0%
+outer 17/20 pass 1/2 step 1500/4000 loss=7.000e-09 L_pde=7.000e-09 L_per=3.331e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.001e-02 lr=6.626e-04 psi_max=1.657e+00 psi_std_x=3.641e-06 res_scaled=4.525e-02 grad_norm=7.794e-06 theta_min=1.0000 cav=0.0%
+outer 17/20 pass 1/2 step 1750/4000 loss=5.792e-09 L_pde=5.792e-09 L_per=3.155e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.501e-02 lr=6.064e-04 psi_max=1.656e+00 psi_std_x=3.555e-06 res_scaled=4.072e-02 grad_norm=7.181e-06 theta_min=1.0000 cav=0.0%
+outer 17/20 pass 1/2 step 2000/4000 loss=5.014e-09 L_pde=5.014e-09 L_per=3.046e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.001e-02 lr=5.501e-04 psi_max=1.656e+00 psi_std_x=3.522e-06 res_scaled=3.619e-02 grad_norm=1.052e-04 theta_min=1.0000 cav=0.0%
+outer 17/20 pass 1/2 step 2250/4000 loss=4.460e-09 L_pde=4.460e-09 L_per=2.943e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.501e-02 lr=4.938e-04 psi_max=1.655e+00 psi_std_x=3.493e-06 res_scaled=3.167e-02 grad_norm=1.133e-04 theta_min=1.0000 cav=0.0%
+outer 17/20 pass 1/2 step 2500/4000 loss=4.039e-09 L_pde=4.039e-09 L_per=2.827e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.001e-02 lr=4.376e-04 psi_max=1.655e+00 psi_std_x=3.454e-06 res_scaled=2.715e-02 grad_norm=8.313e-06 theta_min=1.0000 cav=0.0%
+outer 17/20 pass 1/2 step 2750/4000 loss=3.728e-09 L_pde=3.728e-09 L_per=2.707e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.501e-02 lr=3.813e-04 psi_max=1.654e+00 psi_std_x=3.403e-06 res_scaled=2.263e-02 grad_norm=6.386e-06 theta_min=1.0000 cav=0.0%
+outer 17/20 pass 1/2 step 2896/4000 loss=3.579e-09 L_pde=3.579e-09 L_per=2.638e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.209e-02 lr=3.485e-04 psi_max=1.654e+00 psi_std_x=3.371e-06 res_scaled=1.999e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 17/20 pass 1/2 residual 1.999e-02 met 2.000e-02; stop this pass
+[16] q_spread=1.035e+01 (tol 0.05)
+[16] film  load=1.353e-03 -> 1.353e-03 |ΔH|=1.593e+01 applied=2.866e-03 β=1.799e-04 res=1.999e-02 H[0.61, 3.95]
+[17] soft-tilt hold eps=0.02 lr=0.0001 for 4000 steps (target res < 0.02)
+outer 18/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 18/20 pass 1/2 balance(rom): L_pde=1.159e-04 w_per=0.000e+00 w_bc=0.000e+00
+outer 18/20 pass 1/2 step 1/4000 loss=1.159e-04 L_pde=1.159e-04 L_per=2.638e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.654e+00 psi_std_x=3.371e-06 res_scaled=4.842e-02 grad_norm=6.377e-02 theta_min=1.0000 cav=0.0%
+outer 18/20 pass 1/2 step 35/4000 loss=8.734e-06 L_pde=8.734e-06 L_per=2.738e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.653e+00 psi_std_x=3.437e-06 res_scaled=1.829e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 18/20 pass 1/2 residual 1.829e-02 met 2.000e-02; stop this pass
+[17] q_spread=1.036e+01 (tol 0.05)
+[17] film  load=9.525e-04 -> 9.525e-04 |ΔH|=1.541e+01 applied=3.466e-03 β=2.249e-04 res=1.829e-02 H[0.61, 3.96]
+[17] film+angle |Δκ|=1.075e-02 |Δθ|_∞=5.196e-03 θ in [1.230,2.273]
+[18] texture just changed; shear source appears so L_pde jumps (expected). Anneal eps 0.1 -> 0.02 for 4000 steps (ω_t=0.5)
+outer 19/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 19/20 pass 1/2 balance(rom): L_pde=2.204e-04 w_per=0.000e+00 w_bc=0.000e+00
+outer 19/20 pass 1/2 step 1/4000 loss=2.204e-04 L_pde=2.204e-04 L_per=2.738e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.653e+00 psi_std_x=3.437e-06 res_scaled=7.244e-02 grad_norm=8.089e-02 theta_min=1.0000 cav=0.0%
+outer 19/20 pass 1/2 step 250/4000 loss=2.696e-04 L_pde=2.696e-04 L_per=7.666e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.502e-02 lr=9.440e-04 psi_max=1.711e+00 psi_std_x=6.450e-06 res_scaled=7.011e-02 grad_norm=2.151e-01 theta_min=1.0000 cav=0.0%
+outer 19/20 pass 1/2 step 500/4000 loss=2.135e-05 L_pde=2.135e-05 L_per=2.340e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=9.002e-02 lr=8.877e-04 psi_max=1.692e+00 psi_std_x=1.072e-05 res_scaled=6.444e-02 grad_norm=8.220e-02 theta_min=1.0000 cav=0.0%
+outer 19/20 pass 1/2 step 750/4000 loss=2.779e-05 L_pde=2.779e-05 L_per=2.030e-09 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.502e-02 lr=8.314e-04 psi_max=1.685e+00 psi_std_x=1.146e-05 res_scaled=6.119e-02 grad_norm=7.982e-02 theta_min=1.0000 cav=0.0%
+outer 19/20 pass 1/2 step 1000/4000 loss=1.494e-08 L_pde=1.494e-08 L_per=9.311e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=8.002e-02 lr=7.752e-04 psi_max=1.683e+00 psi_std_x=7.235e-06 res_scaled=5.255e-02 grad_norm=9.168e-06 theta_min=1.0000 cav=0.0%
+outer 19/20 pass 1/2 step 1250/4000 loss=9.267e-09 L_pde=9.267e-09 L_per=6.662e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.501e-02 lr=7.189e-04 psi_max=1.683e+00 psi_std_x=6.164e-06 res_scaled=4.811e-02 grad_norm=6.908e-06 theta_min=1.0000 cav=0.0%
+outer 19/20 pass 1/2 step 1500/4000 loss=6.934e-09 L_pde=6.934e-09 L_per=5.047e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=7.001e-02 lr=6.626e-04 psi_max=1.682e+00 psi_std_x=5.344e-06 res_scaled=4.373e-02 grad_norm=6.060e-06 theta_min=1.0000 cav=0.0%
+outer 19/20 pass 1/2 step 1750/4000 loss=5.645e-09 L_pde=5.645e-09 L_per=4.140e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.501e-02 lr=6.064e-04 psi_max=1.682e+00 psi_std_x=4.817e-06 res_scaled=3.936e-02 grad_norm=5.550e-06 theta_min=1.0000 cav=0.0%
+outer 19/20 pass 1/2 step 2000/4000 loss=4.811e-09 L_pde=4.811e-09 L_per=3.618e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=6.001e-02 lr=5.501e-04 psi_max=1.682e+00 psi_std_x=4.480e-06 res_scaled=3.498e-02 grad_norm=5.221e-06 theta_min=1.0000 cav=0.0%
+outer 19/20 pass 1/2 step 2250/4000 loss=4.206e-09 L_pde=4.206e-09 L_per=3.279e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.501e-02 lr=4.938e-04 psi_max=1.681e+00 psi_std_x=4.252e-06 res_scaled=3.061e-02 grad_norm=5.010e-06 theta_min=1.0000 cav=0.0%
+outer 19/20 pass 1/2 step 2500/4000 loss=3.739e-09 L_pde=3.739e-09 L_per=3.028e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=5.001e-02 lr=4.376e-04 psi_max=1.681e+00 psi_std_x=4.075e-06 res_scaled=2.623e-02 grad_norm=4.897e-06 theta_min=1.0000 cav=0.0%
+outer 19/20 pass 1/2 step 2750/4000 loss=3.368e-09 L_pde=3.368e-09 L_per=2.825e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.501e-02 lr=3.813e-04 psi_max=1.681e+00 psi_std_x=3.925e-06 res_scaled=2.185e-02 grad_norm=4.887e-06 theta_min=1.0000 cav=0.0%
+outer 19/20 pass 1/2 step 2856/4000 loss=3.234e-09 L_pde=3.234e-09 L_per=2.748e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=4.289e-02 lr=3.575e-04 psi_max=1.680e+00 psi_std_x=3.868e-06 res_scaled=1.999e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 19/20 pass 1/2 residual 1.999e-02 met 2.000e-02; stop this pass
+[18] q_spread=1.041e+01 (tol 0.05)
+[18] film  load=8.811e-04 -> 8.811e-04 |ΔH|=1.624e+01 applied=1.826e-03 β=1.124e-04 res=1.999e-02 H[0.61, 3.96]
+[19] soft-tilt hold eps=0.02 lr=0.0001 for 4000 steps (target res < 0.02)
+outer 20/20 pass 1/2 colloc: 2671 extra PDE points (base 15424)
+outer 20/20 pass 1/2 balance(rom): L_pde=4.566e-05 w_per=0.000e+00 w_bc=0.000e+00
+outer 20/20 pass 1/2 step 1/4000 loss=4.567e-05 L_pde=4.567e-05 L_per=2.748e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.680e+00 psi_std_x=3.868e-06 res_scaled=2.469e-02 grad_norm=3.796e-02 theta_min=1.0000 cav=0.0%
+outer 20/20 pass 1/2 step 36/4000 loss=1.122e-05 L_pde=1.122e-05 L_per=2.455e-10 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 eps=2.000e-02 lr=1.000e-04 psi_max=1.681e+00 psi_std_x=3.603e-06 res_scaled=1.622e-02 grad_norm=0.000e+00 theta_min=1.0000 cav=0.0%
+outer 20/20 pass 1/2 residual 1.622e-02 met 2.000e-02; stop this pass
+[19] q_spread=1.041e+01 (tol 0.05)
+[19] film  load=8.058e-04 -> 8.058e-04 |ΔH|=1.582e+01 applied=1.779e-03 β=1.124e-04 res=1.622e-02 H[0.62, 3.96]
+[19] film+angle |Δκ|=1.058e-02 |Δθ|_∞=5.106e-03 θ in [1.230,2.271]
+outer iteration reached outer_max before the stopping tests were all met
+[final] [warn] q_spread=1.041e+01 > 0.05: Q uses the conserved Y-mean (2347.54) not the oil-side (10211.52) mm^3/s
+[final] trace p_max=1.681 MPa Q=2347.54 p_max/Q=7.160e-04 h_min=0.615 n_floor=11 Q_sh=7485.0 Q_pr=2726.6 mm3/s
+[final] flow/torque/heat computed at the stopped state: Q=2347.538 mm^3/s M=1.309e+05 N·m T=62.66 C mu_solved=0.0440 | thermal NOT converged (mu_target=0.0440)
+figure CJK font: Noto Sans CJK JP (/data/JSMCX04/BSX-PINN/16/fonts/NotoSansCJK-Regular.ttc)
+未写出（对应的量还没有算到）：温度与粘度
+图已写入 outputs/he_local_kappa/figures
+CSV 已写入 outputs/he_local_kappa/csv
+  01_axial_gap_pressure.png
+  14_load_split.png
+  02_psi_theta.png
+  03_texture.png
+  04_traction.png
+  10_film_pressure_from_psi.png
+  11_asperity_pressure_gw.png
+  12_flow_factors_unrotated.png
+  13_flow_factors_rotated.png
+  05_axial_flow.png
+  06_outer_history.png
+  09_inner_convergence.png
+  08_leakage_torque.png
+  01_axial_gap_pressure.csv
+  14_load_split.csv
+  02_psi_theta.csv
+  03_texture.csv
+  04_traction.csv
+  05_axial_flow.csv
+  12_flow_factors.csv
+  06_outer_history.csv
+  08_leakage_torque.csv
+  09_inner_convergence.csv
+训练总时间: 17227.0 s (4h 47m 07.0s)

@@ -261,6 +261,10 @@ class Config:
     qy_weight: float = 0.0
     # Full-film equation (F=1, psi=phi, theta=1): the He Fig. (b) branch.
     full_film: bool = False
+    # Penalty Dirichlet BCs (linear lift + free net, no hard gate): makes L_bc
+    # O(1) so it participates in the balance.  Mutually exclusive with the
+    # default hard lift and with soft_bc.
+    bc_penalty: bool = False
     # Fixed weight on the (6xi)-normalised PDE loss.  The old raw-R^2
     # cube-root form made the PDE term 10-1000x larger than every other
     # loss; with pde_weight>0 the total is a balanced weighted sum.
@@ -278,6 +282,19 @@ class Config:
     # A term already this small relative to L_pde is numerically satisfied;
     # keep unit weight instead of amplifying noise with a huge 1/L_j.
     balance_floor_ratio: float = 1.0e-6
+    # Structural/numerical-zero rule: if L_j < balance_zero_ratio*L_pde (or
+    # below balance_zero_floor), set w_j = 0 instead of 1 so a numerical-floor
+    # term cannot consume a third of the gradient budget (e.g. L_per=4e-6 with
+    # w=9277).  Re-calibrated at the next phase.
+    balance_zero_ratio: float = 0.0
+    balance_zero_floor: float = 0.0
+    # Re-balance the active weights every N Adam steps (0 = pass start only).
+    # Rom's phase-fixed weights drift under Adam + LR annealing.
+    rebalance_every: int = 0
+    # Residual blow-up/restore guard: only active after blow_min_steps, and
+    # only when res > blow_factor * best_res (and > 1.0).
+    blow_min_steps: int = 50
+    blow_factor: float = 30.0
     # Rom (2023) §4.4.3-style collocation refinement, applied at the end of a
     # train_inner pass: mark base-grid points with psi > c_p*max(psi) or
     # |grad theta| > c_grad*max|grad theta|, add 8 half-spacing neighbours.

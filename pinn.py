@@ -80,11 +80,12 @@ Y_WIDTH = 2 * len(YFREQS) + 1
 class LipPINN(nn.Module):
     def __init__(self, hidden: int = 128, depth: int = 5, front: bool = False,
                  y_features: str = "fourier", y_modes: int = 4,
-                 y_bl_scales=()):
+                 y_bl_scales=(), y_only: bool = False):
         super().__init__()
         self.front = bool(front)
         self.w_min = 0.01
         self.y_features = str(y_features).lower()
+        self.y_only = bool(y_only)
         self.y_bl_scales = tuple(float(s) for s in (y_bl_scales or ()) if float(s) > 0.0)
         if self.y_features not in ("fourier", "raw", "hybrid"):
             raise ValueError(
@@ -124,11 +125,18 @@ class LipPINN(nn.Module):
         self.base_on = False
         self.base_kind = "none"
         self.base_C = None
-        # Full-film equation: psi = phi (no softplus), F=1, theta=1.  This is
-        # the He full-film branch (Fig. b): the pressure can overshoot the
-        # Dirichlet values, and q_Y = -kyy psi_y + 6xi phi_scy is the flux of
-        # the same residual, so L_qy is a consistent constraint.
+        # Full-film equation: psi = phi (no softplus), F=1, theta=1.
         self.full_film = False
+        # Rom-style soft Dirichlet BCs: bounded tanh output, BCs enforced by
+        # L_bc instead of a hard lift.  Keeps L_bc/L_per active for loss
+        # balancing studies.
+        self.soft_bc = False
+        self.phi_scale = 6.0
+        # Penalty Dirichlet BCs: linear lift + free network, no hard gate, so
+        # L_bc is O(1) and participates in the loss balance.  psi==const is not
+        # a solution (it violates the ramp), so it cannot collapse to a trivial
+        # field the way the old tanh soft-BC did.
+        self.bc_penalty = False
         self._bx_n = 0
         self._by_n = 0
         # Optional fixed front positions (y1, y2, w1, w2). When set, forward()
@@ -243,6 +251,11 @@ class LipPINN(nn.Module):
         # Fourier modes cannot resolve; these columns give the MLP the sharp
         # basis directly.  The gate y(1-y) in forward() still enforces the BC.
         bl = [torch.exp(-(1.0 - y) / d) for d in self.y_bl_scales]
+        if self.y_only:
+            # Axisymmetric full-film: the exact solution is X-uniform.  Feeding
+            # x=0 removes the spurious X variation of the 2-D network, which
+            # otherwise pollutes the flux residual with ~20% noise.
+            x = x * 0.0
         # Raw x: the body is a plain MLP in x; x-periodicity is a soft loss
         # (L_per: value + first derivative + theta), per the document.
         if self.y_features == "raw":
@@ -300,7 +313,30 @@ class LipPINN(nn.Module):
         # both boundaries (the old comment stands: without it a free network stops
         # at the average of the two Dirichlet values).
         gate = y * (1.0 - y)
-        if self.base_on:
+        if self.soft_bc:
+            # Rom 2023 style: bounded output, soft Dirichlet BCs (L_bc).
+            phi = self.phi_scale * torch.tanh(raw[:, 0:1])
+            if self.full_film:
+                psi = phi
+                theta = torch.ones_like(phi)
+                frac = torch.ones_like(phi)
+                if return_frac:
+                    return psi, theta, phi, frac
+                return psi, theta, phi
+            frac = torch.sigmoid(phi / eps)
+            psi = eps * torch.nn.functional.softplus(phi / eps)
+            theta = 1.0 - eps * torch.nn.functional.softplus(-phi / eps)
+            return psi, theta, phi
+        if getattr(self, "bc_penalty", False):
+            # Penalty Dirichlet: linear lift + free network, NO hard gate.
+            # psi(0)=phi_oil, psi(1)=phi_mud are enforced by L_bc; psi==const
+            # violates the ramp, so a trivial flat field is not representable.
+            if self.base_on:
+                phi = self._base_at(x, y) + raw[:, 0:1]
+            else:
+                lift = (1.0 - y) * self.phi_oil + y * self.phi_mud
+                phi = lift + raw[:, 0:1]
+        elif self.base_on:
             phi = self._base_at(x, y) + gate * raw[:, 0:1]
         else:
             lift = (1.0 - y) * self.phi_oil + y * self.phi_mud
@@ -561,8 +597,8 @@ def _augment_pack(pack, extra_xy, cfg: Config):
     """Append extra PDE collocation points to a non-textured pack.
 
     The structured base points stay *first*, so _losses can use the first
-    `n_base` rows for the qy flux and for the convergence residual while the
-    PDE/cavity losses use all rows.  Coefficients depend on y only in the
+    `n_base` rows for the convergence residual while the PDE/cavity losses
+    use all rows.  Coefficients depend on y only in the
     non-textured branch; they are re-interpolated at the extra y values from
     the base profiles.  Textured (2-D) packs are left unchanged.
     """
@@ -681,7 +717,7 @@ def refine_collocation(model, cfg: Config, pack, eps: float, extra_xy=None):
     return np.array(sorted(pts.values()), dtype=float).reshape(-1, 2)
 
 
-def balance_loss_weights(parts, qy_weight: float,
+def balance_loss_weights(parts,
                          w_min: float = 1.0e-8, w_max: float = 1.0e8,
                          floor_ratio: float = 1.0e-8,
                          terms=("per", "bc", "theta", "cav")) -> dict:
@@ -695,8 +731,7 @@ def balance_loss_weights(parts, qy_weight: float,
 
     so that w_j*L_j equals the raw PDE term at the phase start.  pde_weight is
     applied only to the PDE term afterwards, so it still controls the PDE's
-    relative priority (1 = equal to each auxiliary term).  qy keeps its
-    user-set relative priority: w_qy = qy_weight * L_pde / L_qy.  The weights
+    relative priority (1 = equal to each auxiliary term).  The weights
     are then held fixed for the whole pass, matching the paper's phase-wise
     reset rather than a per-step moving weight.  A structurally zero term
     keeps unit weight so it stays active if the state later moves off it.
@@ -711,20 +746,15 @@ def balance_loss_weights(parts, qy_weight: float,
             weights[name] = 1.0
         elif (not np.isfinite(val) or val <= 1.0e-30
               or val < floor_ratio * ref):
-            # Structurally/numerically satisfied at the phase start (hard lift,
-            # full film, x-uniform init).  Unit weight keeps the term active if
-            # the state later moves off it; boosting it by 1/L_j would amplify
-            # numerical noise (e.g. w_per ~1e8).
+            # Structurally *or* numerically satisfied at the phase start (per
+            # under x-periodic ansatz, theta/cav in full film, or a converged
+            # BC).  Unit weight keeps it active without amplifying 1e-11 noise;
+            # it is NOT zeroed.  The distinction that matters is structural zero
+            # vs converged-small: both get unit weight here, and the Rom weight
+            # ref/val is only applied to terms that are genuinely O(ref).
             weights[name] = 1.0
         else:
             weights[name] = float(np.clip(ref / val, w_min, w_max))
-    if qy_weight > 0.0:
-        val = float(parts["qy"].detach())
-        if (ref <= 0.0 or not np.isfinite(val) or val <= 1.0e-30
-                or val < floor_ratio * ref):
-            weights["qy"] = max(qy_weight, 1.0)
-        else:
-            weights["qy"] = float(np.clip(qy_weight * ref / val, w_min, w_max))
     return weights
 
 
@@ -762,12 +792,13 @@ def _losses(model, pack, cfg: Config, mu: float, eps: float, xi_scale: float = 1
     # Soft focus on large residuals (theory §: A_ij with mean 1). Hard amax(R²)
     # once blew grad_norm to 1e8; clamp then renormalise so mean(focus)=1.
     # Normalise by (6xi)^2 so L_pde is O(res_scaled^2), not O(1e5-1e9): at the
-    # raw scale the cube-root PDE term completely swamped the q_Y (and every
-    # other) constraint, which is why only the PDE loss appeared to act.
+    # raw scale the cube-root PDE term completely swamped every other
+    # constraint, which is why only the PDE loss appeared to act.
     r_norm = res / (6.0 * xi_val)
     r2 = r_norm ** 2
     mean_r2 = torch.mean(r2)
-    focus = (r2.detach() / (mean_r2.detach() + 1.0e-12)).clamp(1.0, 5.0)
+    focus = (r2.detach() / (mean_r2.detach() + 1.0e-12)).clamp(
+        1.0, float(getattr(cfg, "focus_clamp", 5.0)))
     focus = focus / torch.mean(focus).clamp_min(1.0e-12)
     l_pde = torch.mean(focus * r2)
 
@@ -781,6 +812,13 @@ def _losses(model, pack, cfg: Config, mu: float, eps: float, xi_scale: float = 1
     d1 = _grad(psi1, x1)
     # Document L_per, unchanged: value + first X-derivative + theta at X=0 vs X=1.
     l_per = torch.mean((psi1 - psi0) ** 2) + torch.mean((d1 - d0) ** 2) + torch.mean((th1 - th0) ** 2)
+    # Monitor (not a loss term): the actual seam jumps, so a run can report
+    # "periodicity holds to |dpsi|=..." instead of only w_per=0.
+    try:
+        model._per_psi_max = float(torch.max(torch.abs(psi1 - psi0)).detach())
+        model._per_dpsi_max = float(torch.max(torch.abs(d1 - d0)).detach())
+    except Exception:  # noqa: BLE001
+        pass
 
     x_bc, y0, y1 = aux["bc"]
     psi_l, th_l, _ = model(x_bc, y0, eps)
@@ -802,67 +840,23 @@ def _losses(model, pack, cfg: Config, mu: float, eps: float, xi_scale: float = 1
         # complementarity structure, so this is the ε-softening nudge, not the driver;
         # it always uses the derived Ψ and θ, never a raw head output.
         l_cav = torch.mean((psi * (1.0 - theta)) ** 2)
-    # q_Y conservation.  For the full-film equation (F=1) the residual's first
-    # integral IS the He S2 flux q_Y = -kyy psi_y + 6 xi phi_scy, so penalising
-    # its Y-variation is a consistent constraint on the same object.  For the
-    # F-Phi cavity equation the flux expression and the residual differ (F,
-    # Couette density, ramped shear); there we use the cumulative residual.
-    qy_weight = float(getattr(cfg, "qy_weight", 0.0))
-    l_qy = torch.zeros((), dtype=psi.dtype, device=psi.device)
-    if qy_weight > 0.0:
-        shape = pack["shape"]
-        ny = shape[0]
-        xi_val = cfg.xi(mu) * xi_scale
-        # qy uses the structured base rows (first n_base), not the extra
-        # collocation rows, so its X-mean reduction stays on the base grid.
-        kyy_q = fields["kyy"][:n_base].reshape(shape)
-        scy_q = fields["phi_scy"][:n_base].reshape(shape)
-        psi_y_q = _grad(psi, y)[:n_base].reshape(shape)
-        if fields.get("full_film", False):
-            q = -kyy_q * psi_y_q + 6.0 * xi_val * scy_q
-            if fields.get("textured", False):
-                kxy_q = fields["kxy"][:n_base].reshape(shape)
-                psi_x_q = _grad(psi, x)[:n_base].reshape(shape)
-                q = q - kxy_q * psi_x_q
-            qm = q.mean(dim=1)
-            q_scale = torch.clamp(qm.abs().mean(), min=1.0e-3 * 6.0 * xi_val)
-            l_qy = torch.mean((qm - qm.mean()) ** 2) / (q_scale ** 2)
-        else:
-            rbar = res[:n_base].reshape(shape).mean(dim=1)          # (ny,)
-            dy = 1.0 / max(ny - 1, 1)
-            Q = torch.zeros_like(rbar)
-            Q[1:] = torch.cumsum(0.5 * (rbar[1:] + rbar[:-1]) * dy, dim=0)
-            q0 = -kyy_q[0] * psi_y_q[0] + 6.0 * xi_val * scy_q[0]
-            if fields.get("textured", False):
-                kxy_q = fields["kxy"][:n_base].reshape(shape)
-                psi_x_q = _grad(psi, x)[:n_base].reshape(shape)
-                q0 = q0 - kxy_q[0] * psi_x_q[0]
-            q_scale = torch.clamp(q0.mean().abs(), min=1.0e-3 * 6.0 * xi_val)
-            l_qy = torch.mean(Q ** 2) / (q_scale ** 2)
     parts = {"pde": l_pde, "per": l_per, "bc": l_p, "theta": l_th,
-             "cav": l_cav, "qy": l_qy}
+             "cav": l_cav}
     # ∂(L^{1/3})/∂θ = L^{-2/3}/3 · ∂L/∂θ. The factor is detached and floored:
     # at L = 0 the analytic factor is infinite, and the periodic loss is ~0 by
-    # construction of the Fourier features.  qy gets a fixed weight instead of
-    # the cube-root scaling (it is O(1) and must compete with the PDE term).
+    # construction of the Fourier features.
     pde_weight = float(getattr(cfg, "pde_weight", 0.0))
     if weights is not None and pde_weight > 0.0:
-        # Rom-style phase-fixed weights: pde is the reference; qy keeps its
-        # user-selected relative priority through weights["qy"].
+        # Rom-style phase-fixed weights: pde is the reference; the auxiliary
+        # terms keep the weights fixed at the phase start.
         total = pde_weight * l_pde
         total = total + sum(float(weights.get(name, 0.0)) * parts[name]
                             for name in ("per", "bc", "theta", "cav"))
-        if qy_weight > 0.0:
-            total = total + float(weights.get("qy", 0.0)) * parts["qy"]
     elif pde_weight > 0.0:
         total = pde_weight * l_pde
         total = total + sum(_cube_root(parts[name]) for name in ("per", "bc", "theta", "cav"))
-        if qy_weight > 0.0:
-            total = total + qy_weight * l_qy
     else:
         total = sum(_cube_root(parts[name]) for name in ("pde", "per", "bc", "theta", "cav"))
-        if qy_weight > 0.0:
-            total = total + qy_weight * l_qy
     # Track the *target* residual (ramp = 1), not the ramped one: during the opening
     # pass the equation is moving, so only the target is comparable step to step and
     # to the gate. res_target equals res exactly whenever the ramp is 1.
@@ -1027,12 +1021,16 @@ def train_inner(
                                    or getattr(model, "full_film", False))
                   else ("per", "bc", "theta", "cav"))
         balance_weights = balance_loss_weights(
-            parts0, cfg.qy_weight,
+            parts0,
             cfg.balance_w_min, cfg.balance_w_max, cfg.balance_floor_ratio,
             terms=_terms)
         wstr = " ".join(f"w_{k}={v:.3e}" for k, v in balance_weights.items())
         print(f"{label} balance(rom): L_pde={float(parts0['pde']):.3e} {wstr}", flush=True)
         del parts0
+    rebalance_every = int(getattr(cfg, "rebalance_every", 0))
+    ema_parts = None
+    _blow_min = int(getattr(cfg, "blow_min_steps", 50))
+    _blow_factor = float(getattr(cfg, "blow_factor", 30.0))
     for step in range(steps):
         if anneal:
             frac = step / max(steps - 1, 1)
@@ -1053,6 +1051,21 @@ def train_inner(
         opt.zero_grad()
         total, parts, res, psi, theta = _losses(model, pde_pack, cfg, mu, eps, xi_scale,
                                                 weights=balance_weights, aux_pack=pack)
+        if (rebalance_every > 0 and balance_weights is not None
+                and step > 0 and step % rebalance_every == 0):
+            # Rom's phase-fixed weights drift quickly under Adam + LR annealing
+            # (the BC share fell from 100% to 1.4% within 250 steps).  Re-balance
+            # every `rebalance_every` steps on an EMA of the raw losses.
+            _cur = {k: float(v.detach()) for k, v in parts.items()}
+            if ema_parts is None:
+                ema_parts = dict(_cur)
+            else:
+                ema_parts = {k: 0.9 * ema_parts[k] + 0.1 * _cur[k] for k in _cur}
+            _pt = {k: torch.tensor(v, dtype=torch.float64) for k, v in ema_parts.items()}
+            balance_weights = balance_loss_weights(
+                _pt,
+                cfg.balance_w_min, cfg.balance_w_max, cfg.balance_floor_ratio,
+                terms=_terms)
         if not torch.isfinite(total):
             blew_up = True
             if best_snap is not None:
@@ -1062,14 +1075,15 @@ def train_inner(
                 print(f"{label} non-finite loss at step {step + 1}; restore best res={best_res:.3e}", flush=True)
                 break
             raise RuntimeError(f"non-finite loss at inner step {step}")
-        res_gate = res[:n_base]
+        res_gate = res
         res_scaled = float(torch.max(torch.abs(res_gate)).item() / (6.0 * xi))
         if res_scaled < best_res:
             best_res = res_scaled
             best_snap = {key: value.detach().clone() for key, value in model.state_dict().items()}
             best_last = (parts, res, psi, theta, eps)
             best_ramp = float(ramp)
-        elif best_res < 1.0 and res_scaled > max(1.0, 10.0 * best_res):
+        elif (best_res < 1.0 and step >= _blow_min
+              and res_scaled > max(1.0, _blow_factor * best_res)):
             blew_up = True
             model.load_state_dict(best_snap)
             last = best_last
@@ -1095,7 +1109,6 @@ def train_inner(
                 "L_bc": float(parts["bc"]),
                 "L_theta": float(parts["theta"]),
                 "L_cav": float(parts["cav"]),
-                "L_qy": float(parts["qy"]),
                 "eps": float(eps),
                 "lr": float(lr),
                 "psi_max": psi_max,
@@ -1124,7 +1137,6 @@ def train_inner(
                 "L_bc": float(parts["bc"]),
                 "L_theta": float(parts["theta"]),
                 "L_cav": float(parts["cav"]),
-                "L_qy": float(parts["qy"]),
                 "eps": float(eps),
                 "lr": float(lr),
                 "psi_max": psi_max,

@@ -39,14 +39,17 @@ import numpy as np
 from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import splu
 
-sys.path.insert(0, "/data/JSMCX04/BSX-PINN/pinn_step1")
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 
 from params import Config
 from physics import average_gap, fluid_gap, rotate_flow
 
-FIELDS = "/data/JSMCX04/BSX-PINN/pinn_step1/outputs/step1_fields.npz"
-OUT_NPZ = "/data/JSMCX04/BSX-PINN/pinn_step1/outputs/ref2d_tex_fields.npz"
-OUT_MEAN = "/data/JSMCX04/BSX-PINN/pinn_step1/outputs/ref2d_tex_mean.npz"
+FIELDS = HERE / "outputs" / "full_workflow_pos" / "step1_fields.npz"
+OUT_NPZ = HERE / "outputs" / "ref2d_tex_fields.npz"
+OUT_MEAN = HERE / "outputs" / "ref2d_tex_mean.npz"
 OUT_PNG = "/data/JSMCX04/BSX-PINN/pinn_step1/outputs/figures/ref2d_tex.png"
 
 
@@ -332,12 +335,17 @@ def solve(nx: int, eps: float, depth_um: float, duty: float, edge: float,
         # a step makes the Newton diverge (tested at nx=32 and 64).
         stages = [(1.0, 0.0), (1.0, 0.25), (1.0, 0.5), (1.0, 0.75), (1.0, 1.0)]
     else:
-        xi_scales = [1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2, 0.05, 0.07, 0.09, 0.12,
-                     0.15, 0.18, 0.21, 0.24, 0.27, 0.30, 0.34, 0.38, 0.42,
-                     0.46, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85,
-                     0.90, 0.95, 1.0]
+        # Denser near the high-xi end where the old schedule stalled (0.5).
+        xi_scales = list(np.concatenate([
+            np.linspace(1.0e-3, 0.30, 12),
+            np.linspace(0.31, 1.0, 70),
+        ]))
         # Solve the old form first (it converges from the full-film seed),
         # then homotope the Couette term to the conservative face flux.
+        # NOTE (2026-12-08): the old form (mix=0) has a convergence cliff near
+        # xi~0.58*xi_base; denser xi steps only shift it and ramping mix in
+        # early breaks it at xi~0.33.  Reaching the physical xi=1 needs a
+        # Newton/continuation fix, not a schedule tweak.
         stages = [(s, 0.0) for s in xi_scales] + [
             (1.0, m) for m in (0.1, 0.25, 0.5, 0.75, 1.0)
         ]
@@ -462,12 +470,24 @@ def main():
     ap.add_argument("--init", type=str, default=None)
     ap.add_argument("--out", type=str, default=OUT_NPZ)
     ap.add_argument("--png", type=str, default=OUT_PNG)
+    ap.add_argument("--eps-schedule", type=str, default="",
+                    help="comma list, e.g. 0.1,0.03,0.01,0.003,0.001; each stage "
+                         "warm-starts from the previous. Empty -> single --eps.")
     args = ap.parse_args()
 
     cfg = Config()
-    d, coef = solve(args.nx, args.eps, args.depth, args.duty, args.edge,
-                    cfg, args.max_newton, args.init)
-    report(d)
+    eps_list = ([float(x) for x in args.eps_schedule.split(",")]
+                if args.eps_schedule else [args.eps])
+    phi = None
+    for k, e in enumerate(eps_list):
+        print(f"[tex] ===== stage {k + 1}/{len(eps_list)}  eps={e:g} =====")
+        d, coef = solve(args.nx, e, args.depth, args.duty, args.edge,
+                        cfg, args.max_newton,
+                        init_path=(args.init if k == 0 else None),
+                        init_phi=phi)
+        report(d)
+        phi = d["phi"]
+    args.eps = eps_list[-1]
     np.savez(
         args.out,
         X=d["X"], Y=d["Y"], psi=d["psi"], theta=d["theta"], F=d["F"], phi=d["phi"],

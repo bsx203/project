@@ -22,7 +22,7 @@ set -euo pipefail
 # He h/kappa (0.141 -> -0.470), frozen angle/h/mu, qy=0, BL features.
 python -u run_step1.py --device cuda \
     --y-features fourier --y-bl-scales 0.05,0.02,0.01 \
-    --flux-form --q-flux-init 6.6 --q-flux-freeze --grad-clip 1.0 \
+    --flux-form --q-flux-init 6.6 --q-flux-freeze --grad-clip 1.0 --y-only --focus-clamp 20 \
     --fluid-mode pinn --full-film \
     --init-weights outputs/full_workflow_pos/pinn_final.pt \
     --init-state outputs/he_prescribed/step1_fields.npz \
@@ -40,5 +40,5 @@ python -u run_step1.py --device cuda \
     --hdef-tol-mm 0.01 --temp-tol-c 1.0 --strict-stop \
     --mu-relax 0.5 --mu-min 5.0e-3 --thermal-max 8 \
     --h-step-max 0.05 \
-    --out-dir outputs/he_flux5 \
-    | tee out_he_flux5.log
+    --out-dir outputs/he_flux6 \
+    | tee out_he_flux6.log

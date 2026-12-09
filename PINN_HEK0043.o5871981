@@ -1,0 +1,20 @@
+/data/JSMCX04/BSX-PINN/16/run_step1.py:463: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  sd = torch.load(cfg.init_weights, map_location="cpu")
+[init] weights from outputs/full_workflow_pos/pinn_final.pt
+[init] state from outputs/full_workflow_pos/step1_fields.npz: h[0.637,4.076] angle[87.5,87.5]deg mu=0.044
+[init] fixed kappa=0.00434 -> angle 89.751 deg; tangential feedback OFF
+H0 in [0.637, 4.076] (11 of 241 nodes have H<0.75, outside the flow-factor fit; 11 sit under the fluid floor H=0.75). p_asp(H=0) = 10.581 MPa, p_asp(H=-2.0) = 76.557 MPa, psc peak 5.120 MPa, nodes pinned at the contact-table floor: 0. GW keeps nominal H (table down to -2, interference OK); Reynolds/Patir–Cheng use clip(H, 0.75, 12) so φ_x/φ_fp stay positive (zeros ≈ 0.39 / 0.66). Nodes under the fluid floor are contact-dominated — average-flow φ is a flat model assumption there, not extrapolated physical Patir–Cheng.
+L_h = 230.0 mm; viscosity follows the bulk temperature.
+device: cuda (NVIDIA GeForce RTX 4090)
+film step β starts at 0.003, search ceiling 0.002 (linear-stability limit 2/|λ|max ≈ 0.0061), applied ||ΔH||_∞ ≤ 0.05; the load and ||ΔH||_∞ checks use the undamped step.
+outer 1/10 pass 1/2 balance(rom): L_pde=1.014e-01 w_per=0.000e+00 w_bc=0.000e+00 w_qy=5.926e-01
+outer 1/10 pass 1/2 step 1/1000 loss=1.115e+00 L_pde=1.014e-01 L_per=3.104e-11 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=1.711e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.946e+00 psi_std_x=1.268e-06 res_scaled=1.443e+00 grad_norm=1.980e+01 theta_min=1.0000 cav=0.0%
+outer 1/10 pass 1/2 step 250/1000 loss=2.020e-01 L_pde=1.015e-02 L_per=2.607e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=1.042e+00 eps=7.532e-02 lr=7.757e-04 psi_max=1.751e+00 psi_std_x=2.706e-05 res_scaled=5.337e-01 grad_norm=1.979e+00 theta_min=1.0000 cav=0.0%
+outer 1/10 pass 1/2 step 500/1000 loss=1.919e-01 L_pde=6.679e-03 L_per=1.500e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=1.024e+00 eps=5.055e-02 lr=5.505e-04 psi_max=1.814e+00 psi_std_x=2.723e-05 res_scaled=2.852e-01 grad_norm=1.598e+00 theta_min=1.0000 cav=0.0%
+outer 1/10 pass 1/2 step 750/1000 loss=1.647e-01 L_pde=1.695e-03 L_per=3.947e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=9.862e-01 eps=2.577e-02 lr=3.252e-04 psi_max=2.118e+00 psi_std_x=4.531e-05 res_scaled=1.126e-01 grad_norm=1.767e+00 theta_min=1.0000 cav=0.0%
+outer 1/10 pass 1/2 step 1000/1000 loss=1.522e-01 L_pde=1.449e-04 L_per=6.777e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=9.720e-01 eps=1.000e-03 lr=1.000e-04 psi_max=2.401e+00 psi_std_x=5.880e-05 res_scaled=2.436e-02 grad_norm=3.749e-02 theta_min=1.0000 cav=0.0%
+outer 1/10 pass 1/2 colloc refine 1/1: 0 -> 7424 extra points
+[00] inner res=2.436e-02 > 2.000e-02 psi_max=2.401e+00 psi_std_x=5.834e-05 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+outer 1/10 pass 2/2 colloc: 7424 extra PDE points (base 15424)
+outer 1/10 pass 2/2 balance(rom): L_pde=5.907e-01 w_per=0.000e+00 w_bc=0.000e+00 w_qy=6.078e+00
+outer 1/10 pass 2/2 step 1/1000 loss=6.498e+00 L_pde=5.907e-01 L_per=6.780e-08 L_bc=0.000e+00 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=9.719e-01 eps=1.000e-03 lr=1.000e-04 psi_max=2.402e+00 psi_std_x=5.881e-05 res_scaled=4.420e+00 grad_norm=1.248e+01 theta_min=1.0000 cav=0.0%

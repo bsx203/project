@@ -1,0 +1,95 @@
+[tex] ===== stage 1/1  eps=0.05 =====
+[tex] ny=241 nx=64 eps=0.05 depth=1um (H+= 1) duty=0.3 edge=0.04
+[tex] seed cavity (theta<0.5) = 0.0%
+[tex] scale=0.0010 mix=0.00  |R| 1.409e+06 -> 1.227e-08  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.0282 mix=0.00  |R| 6.005e+01 -> 4.210e-10  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.0554 mix=0.00  |R| 3.057e+01 -> 2.111e-10  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.0825 mix=0.00  |R| 2.050e+01 -> 1.416e-10  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.1097 mix=0.00  |R| 1.542e+01 -> 1.047e-10  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.1369 mix=0.00  |R| 1.236e+01 -> 7.389e-10  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.1641 mix=0.00  |R| 1.031e+01 -> 4.864e-07  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.1913 mix=0.00  |R| 8.848e+00 -> 2.242e-09  cav=  0.0%  theta_min=+0.999
+[tex] scale=0.2185 mix=0.00  |R| 7.746e+00 -> 4.079e-05  cav=  0.0%  theta_min=+0.994
+[tex] scale=0.2456 mix=0.00  |R| 6.887e+00 -> 3.193e-08  cav=  0.0%  theta_min=+0.986
+[tex] scale=0.2728 mix=0.00  |R| 6.212e+00 -> 2.019e-06  cav=  0.0%  theta_min=+0.977
+[tex] scale=0.3000 mix=0.00  |R| 5.696e+00 -> 6.496e-05  cav=  0.0%  theta_min=+0.958
+[tex] scale=0.3100 mix=0.01  |R| 5.559e+00 -> 6.054e-09  cav=  0.0%  theta_min=+0.935
+[tex] scale=0.3200 mix=0.03  |R| 5.777e+00 -> 7.845e-09  cav=  0.0%  theta_min=+0.933
+[tex] scale=0.3300 mix=0.04  |R| 6.002e+00 -> 1.712e+00  cav=  0.0%  theta_min=+0.856  [not converged]
+[tex] scale=0.3400 mix=0.06  |R| 6.464e+00 -> 1.035e+00  cav=  0.0%  theta_min=+0.892  [not converged]
+[tex] scale=0.3500 mix=0.07  |R| 6.521e+00 -> 1.027e+00  cav=  0.0%  theta_min=+0.872  [not converged]
+[tex] scale=0.3600 mix=0.09  |R| 6.711e+00 -> 4.817e+00  cav=  0.0%  theta_min=+0.871  [not converged]
+[tex] scale=0.3700 mix=0.10  |R| 1.024e+01 -> 3.197e+00  cav=  0.0%  theta_min=+0.860  [not converged]
+[tex] scale=0.3800 mix=0.11  |R| 7.865e+00 -> 7.675e+00  cav=  0.0%  theta_min=+0.860  [not converged]
+[tex] scale=0.3900 mix=0.13  |R| 1.404e+01 -> 1.378e+01  cav=  0.0%  theta_min=+0.869  [not converged]
+[tex] scale=0.4000 mix=0.14  |R| 2.038e+01 -> 1.894e+01  cav=  0.0%  theta_min=+0.867  [not converged]
+[tex] scale=0.4100 mix=0.16  |R| 2.528e+01 -> 2.528e+01  cav=  0.0%  theta_min=+0.867  [not converged]
+[tex] scale=0.4200 mix=0.17  |R| 3.191e+01 -> 3.191e+01  cav=  0.0%  theta_min=+0.867  [not converged]
+[tex] scale=0.4300 mix=0.19  |R| 3.868e+01 -> 3.868e+01  cav=  0.0%  theta_min=+0.867  [not converged]
+[tex] scale=0.4400 mix=0.20  |R| 4.551e+01 -> 4.551e+01  cav=  0.0%  theta_min=+0.867  [not converged]
+[tex] scale=0.4500 mix=0.21  |R| 5.238e+01 -> 5.015e+01  cav=  0.0%  theta_min=+0.852  [not converged]
+[tex] scale=0.4600 mix=0.23  |R| 5.684e+01 -> 5.675e+01  cav=  0.0%  theta_min=+0.854  [not converged]
+[tex] scale=0.4700 mix=0.24  |R| 6.351e+01 -> 6.351e+01  cav=  0.0%  theta_min=+0.854  [not converged]
+[tex] scale=0.4800 mix=0.26  |R| 7.032e+01 -> 7.032e+01  cav=  0.0%  theta_min=+0.854  [not converged]
+[tex] scale=0.4900 mix=0.27  |R| 7.717e+01 -> 7.489e+01  cav=  0.0%  theta_min=+0.529  [not converged]
+[tex] scale=0.5000 mix=0.29  |R| 8.143e+01 -> 7.614e+01  cav=  0.0%  theta_min=+0.523  [not converged]
+[tex] scale=0.5100 mix=0.30  |R| 8.218e+01 -> 8.206e+01  cav=  0.0%  theta_min=+0.524  [not converged]
+[tex] scale=0.5200 mix=0.31  |R| 8.832e+01 -> 8.832e+01  cav=  0.0%  theta_min=+0.524  [not converged]
+[tex] scale=0.5300 mix=0.33  |R| 9.474e+01 -> 9.473e+01  cav=  0.0%  theta_min=+0.524  [not converged]
+[tex] scale=0.5400 mix=0.34  |R| 1.013e+02 -> 1.013e+02  cav=  0.0%  theta_min=+0.524  [not converged]
+[tex] scale=0.5500 mix=0.36  |R| 1.079e+02 -> 1.079e+02  cav=  0.0%  theta_min=+0.524  [not converged]
+[tex] scale=0.5600 mix=0.37  |R| 1.146e+02 -> 1.146e+02  cav=  0.0%  theta_min=+0.524  [not converged]
+[tex] scale=0.5700 mix=0.39  |R| 1.214e+02 -> 1.214e+02  cav=  0.0%  theta_min=+0.524  [not converged]
+[tex] scale=0.5800 mix=0.40  |R| 1.282e+02 -> 1.282e+02  cav=  0.0%  theta_min=+0.524  [not converged]
+[tex] scale=0.5900 mix=0.41  |R| 1.350e+02 -> 1.350e+02  cav=  0.0%  theta_min=+0.524  [not converged]
+[tex] scale=0.6000 mix=0.43  |R| 1.419e+02 -> 1.419e+02  cav=  0.0%  theta_min=+0.524  [not converged]
+[tex] scale=0.6100 mix=0.44  |R| 1.488e+02 -> 1.488e+02  cav=  0.0%  theta_min=+0.524  [not converged]
+[tex] scale=0.6200 mix=0.46  |R| 1.557e+02 -> 1.557e+02  cav=  0.0%  theta_min=+0.524  [not converged]
+[tex] scale=0.6300 mix=0.47  |R| 1.626e+02 -> 1.626e+02  cav=  0.0%  theta_min=+0.524  [not converged]
+[tex] scale=0.6400 mix=0.49  |R| 1.696e+02 -> 1.691e+02  cav=  0.0%  theta_min=+0.344  [not converged]
+[tex] scale=0.6500 mix=0.50  |R| 1.761e+02 -> 1.638e+02  cav=  0.0%  theta_min=+0.429  [not converged]
+[tex] scale=0.6600 mix=0.51  |R| 1.704e+02 -> 1.666e+02  cav=  0.0%  theta_min=+0.472  [not converged]
+[tex] scale=0.6700 mix=0.53  |R| 1.731e+02 -> 1.729e+02  cav=  0.0%  theta_min=+0.470  [not converged]
+[tex] scale=0.6800 mix=0.54  |R| 1.795e+02 -> 1.795e+02  cav=  0.0%  theta_min=+0.470  [not converged]
+[tex] scale=0.6900 mix=0.56  |R| 1.861e+02 -> 1.861e+02  cav=  0.0%  theta_min=+0.470  [not converged]
+[tex] scale=0.7000 mix=0.57  |R| 1.928e+02 -> 1.928e+02  cav=  0.0%  theta_min=+0.470  [not converged]
+[tex] scale=0.7100 mix=0.59  |R| 1.996e+02 -> 1.996e+02  cav=  0.0%  theta_min=+0.470  [not converged]
+[tex] scale=0.7200 mix=0.60  |R| 2.064e+02 -> 2.064e+02  cav=  0.0%  theta_min=+0.470  [not converged]
+[tex] scale=0.7300 mix=0.61  |R| 2.132e+02 -> 2.132e+02  cav=  0.0%  theta_min=+0.470  [not converged]
+[tex] scale=0.7400 mix=0.63  |R| 2.201e+02 -> 2.201e+02  cav=  0.0%  theta_min=+0.470  [not converged]
+[tex] scale=0.7500 mix=0.64  |R| 2.270e+02 -> 2.270e+02  cav=  0.0%  theta_min=+0.470  [not converged]
+[tex] scale=0.7600 mix=0.66  |R| 2.339e+02 -> 2.339e+02  cav=  0.0%  theta_min=+0.470  [not converged]
+[tex] scale=0.7700 mix=0.67  |R| 2.408e+02 -> 2.407e+02  cav=  0.0%  theta_min=+0.481  [not converged]
+[tex] scale=0.7800 mix=0.69  |R| 2.477e+02 -> 2.477e+02  cav=  0.0%  theta_min=+0.481  [not converged]
+[tex] scale=0.7900 mix=0.70  |R| 2.546e+02 -> 2.546e+02  cav=  0.0%  theta_min=+0.481  [not converged]
+[tex] scale=0.8000 mix=0.71  |R| 2.616e+02 -> 2.540e+02  cav=  0.0%  theta_min=+0.351  [not converged]
+[tex] scale=0.8100 mix=0.73  |R| 2.607e+02 -> 2.607e+02  cav=  0.0%  theta_min=+0.352  [not converged]
+[tex] scale=0.8200 mix=0.74  |R| 2.674e+02 -> 2.674e+02  cav=  0.0%  theta_min=+0.352  [not converged]
+[tex] scale=0.8300 mix=0.76  |R| 2.742e+02 -> 2.716e+02  cav=  0.1%  theta_min=+0.246  [not converged]
+[tex] scale=0.8400 mix=0.77  |R| 2.783e+02 -> 2.783e+02  cav=  0.1%  theta_min=+0.246  [not converged]
+[tex] scale=0.8500 mix=0.79  |R| 2.851e+02 -> 2.851e+02  cav=  0.1%  theta_min=+0.246  [not converged]
+[tex] scale=0.8600 mix=0.80  |R| 2.919e+02 -> 2.919e+02  cav=  0.1%  theta_min=+0.246  [not converged]
+[tex] scale=0.8700 mix=0.81  |R| 2.987e+02 -> 2.987e+02  cav=  0.1%  theta_min=+0.247  [no[tex] scale=0.9200 mix=0.00  |R| 4.441e+00 -> 4.309e+00  cav=  0.0%  theta_min=+0.894  [not converged]
+[tex] scale=0.9300 mix=0.00  |R| 4.694e+00 -> 2.530e+00  cav=  0.0%  theta_min=+0.899  [not converged]
+[tex] scale=0.9400 mix=0.00  |R| 2.802e+00 -> 2.800e+00  cav=  0.0%  theta_min=+0.899  [not converged]
+[tex] scale=0.9500 mix=0.00  |R| 3.171e+00 -> 3.043e+00  cav=  0.0%  theta_min=+0.898  [not converged]
+[tex] scale=0.9600 mix=0.00  |R| 3.429e+00 -> 3.271e+00  cav=  0.0%  theta_min=+0.895  [not converged]
+[tex] scale=0.9700 mix=0.00  |R| 3.642e+00 -> 3.553e+00  cav=  0.0%  theta_min=+0.892  [not converged]
+[tex] scale=0.9800 mix=0.00  |R| 3.940e+00 -> 3.887e+00  cav=  0.0%  theta_min=+0.887  [not converged]
+[tex] scale=0.9900 mix=0.00  |R| 4.296e+00 -> 2.059e+00  cav=  0.0%  theta_min=+0.888  [not converged]
+[tex] scale=1.0000 mix=0.00  |R| 2.356e+00 -> 2.343e+00  cav=  0.0%  theta_min=+0.888  [not converged]
+[tex] scale=1.0000 mix=0.10  |R| 4.719e+01 -> 4.687e+01  cav=  0.0%  theta_min=+0.751  [not converged]
+[tex] scale=1.0000 mix=0.25  |R| 1.183e+02 -> 1.183e+02  cav=  0.0%  theta_min=+0.751  [not converged]
+[tex] scale=1.0000 mix=0.50  |R| 2.378e+02 -> 2.378e+02  cav=  0.0%  theta_min=+0.751  [not converged]
+[tex] scale=1.0000 mix=0.75  |R| 3.574e+02 -> 3.574e+02  cav=  0.0%  theta_min=+0.751  [not converged]
+[tex] scale=1.0000 mix=1.00  |R| 4.769e+02 -> 4.749e+02  cav=  0.0%  theta_min=+0.010  [not converged]
+  solver time 851.9s
+  BC: |Psi(0)-1|=7.62e-11  |Psi(1)-1.1|=4.85e-11
+  residual: max|R|/(6xi)=2.478e+01  rms=3.824e+00
+  theta=[0.0100,1.0000]  cav(1-θ)=0.15%  cav(θ<0.5)=0.01%
+  mass: Q0=2.0572e+01 Q1=6.4633e+01 rel=6.817e-01
+  pf=[1.000,2.167] MPa
+  xstd: theta=5.967e-03  psi=8.695e-01
+[tex] wrote outputs/ref2d_tex_d1.npz
+[tex] wrote /data/JSMCX04/BSX-PINN/16/outputs/ref2d_tex_mean.npz
+[tex] wrote outputs/ref2d_tex_d1.png

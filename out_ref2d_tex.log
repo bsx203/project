@@ -1,0 +1,107 @@
+[tex] ===== stage 1/5  eps=0.1 =====
+[tex] ny=241 nx=64 eps=0.1 depth=2um (H+= 2) duty=0.3 edge=0.04
+[tex] seed cavity (theta<0.5) = 0.0%
+[tex] scale=0.0010 mix=0.00  |R| 2.420e+06 -> 4.306e-07  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.0030 mix=0.00  |R| 1.025e+02 -> 9.598e-09  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.0100 mix=0.00  |R| 1.076e+02 -> 2.831e-09  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.0300 mix=0.00  |R| 1.025e+02 -> 1.658e-09  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.0500 mix=0.00  |R| 6.150e+01 -> 1.971e-08  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.0700 mix=0.00  |R| 4.394e+01 -> 2.205e-07  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.0900 mix=0.00  |R| 3.419e+01 -> 2.076e-06  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.1200 mix=0.00  |R| 3.849e+01 -> 2.225e-10  cav=  0.0%  theta_min=+1.000
+[tex] scale=0.1500 mix=0.00  |R| 3.087e+01 -> 1.520e-08  cav=  0.0%  theta_min=+0.999
+[tex] scale=0.1800 mix=0.00  |R| 2.590e+01 -> 2.466e-06  cav=  0.0%  theta_min=+0.996
+[tex] scale=0.2100 mix=0.00  |R| 2.252e+01 -> 5.245e-05  cav=  0.0%  theta_min=+0.989
+[tex] scale=0.2400 mix=0.00  |R| 2.003e+01 -> 3.095e-09  cav=  0.0%  theta_min=+0.980
+[tex] scale=0.2700 mix=0.00  |R| 1.789e+01 -> 7.879e-05  cav=  0.0%  theta_min=+0.970
+[tex] scale=0.3000 mix=0.00  |R| 1.602e+01 -> 1.600e-05  cav=  0.0%  theta_min=+0.962
+[tex] scale=0.3400 mix=0.00  |R| 1.869e+01 -> 1.838e-10  cav=  0.0%  theta_min=+0.950
+[tex] scale=0.3800 mix=0.00  |R| 1.653e+01 -> 8.493e-08  cav=  0.0%  theta_min=+0.935
+[tex] scale=0.4200 mix=0.00  |R| 1.484e+01 -> 4.786e-07  cav=  0.0%  theta_min=+0.929
+[tex] scale=0.4600 mix=0.00  |R| 1.346e+01 -> 1.113e-06  cav=  0.0%  theta_min=+0.925
+[tex] scale=0.5000 mix=0.00  |R| 1.231e+01 -> 1.833e-02  cav=  0.0%  theta_min=+0.915  [not converged]
+[tex] scale=0.5500 mix=0.00  |R| 1.395e+01 -> 6.896e-01  cav=  0.0%  theta_min=+0.911  [not converged]
+[tex] scale=0.6000 mix=0.00  |R| 1.275e+01 -> 1.640e+00  cav=  0.0%  theta_min=+0.901  [not converged]
+[tex] scale=0.6500 mix=0.00  |R| 1.181e+01 -> 3.932e+00  cav=  0.0%  theta_min=+0.796  [not converged]
+[tex] scale=0.7000 mix=0.00  |R| 1.194e+01 -> 2.213e+00  cav=  0.0%  theta_min=+0.861  [not converged]
+[tex] scale=0.7500 mix=0.00  |R| 1.033e+01 -> 1.301e+00  cav=  0.0%  theta_min=+0.884  [not converged]
+[tex] scale=0.8000 mix=0.00  |R| 9.540e+00 -> 6.578e+00  cav=  0.0%  theta_min=+0.879  [not converged]
+[tex] scale=0.8500 mix=0.00  |R| 1.338e+01 -> 7.102e+00  cav=  0.0%  theta_min=+0.875  [not converged]
+[tex] scale=0.9000 mix=0.00  |R| 1.161e+01 -> 7.473e+00  cav=  0.0%  theta_min=+0.876  [not converged]
+[tex] scale=0.9500 mix=0.00  |R| 1.271e+01 -> 8.889e+00  cav=  0.0%  theta_min=+0.877  [not converged]
+[tex] scale=1.0000 mix=0.00  |R| 1.443e+01 -> 1.070e+01  cav=  0.0%  theta_min=+0.879  [not converged]
+[tex] scale=1.0000 mix=0.10  |R| 9.409e+01 -> 9.371e+01  cav=  0.0%  theta_min=+0.747  [not converged]
+[tex] scale=1.0000 mix=0.25  |R| 2.398e+02 -> 2.398e+02  cav=  0.0%  theta_min=+0.747  [not converged]
+[tex] scale=1.0000 mix=0.50  |R| 4.845e+02 -> 4.845e+02  cav=  0.0%  theta_min=+0.747  [not converged]
+[tex] scale=1.0000 mix=0.75  |R| 7.294e+02 -> 7.294e+02  cav=  0.0%  theta_min=+0.747  [not converged]
+[tex] scale=1.0000 mix=1.00  |R| 9.743e+02 -> 9.743e+02  cav=  0.0%  theta_min=+0.747  [not converged]
+  solver time 128.6s
+  BC: |Psi(0)-1|=1.17e-10  |Psi(1)-1.1|=5.55e-11
+  residual: max|R|/(6xi)=2.362e+01  rms=7.845e+00
+  theta=[0.7468,1.0000]  cav(1-θ)=0.64%  cav(θ<0.5)=0.00%
+  mass: Q0=-3.4904e+01 Q1=9.3864e+01 rel=1.372e+00
+  pf=[1.000,2.562] MPa
+  xstd: theta=1.675e-02  psi=1.201e+00
+[tex] ===== stage 2/5  eps=0.03 =====
+[tex] ny=241 nx=64 eps=0.03 depth=2um (H+= 2) duty=0.3 edge=0.04
+[tex] seed cavity (theta<0.5) = 0.0%
+[tex] scale=1.0000 mix=0.00  |R| 5.958e+01 -> 5.579e+01  cav=  0.0%  theta_min=+0.595  [not converged]
+[tex] scale=1.0000 mix=0.25  |R| 2.356e+02 -> 2.351e+02  cav=  0.0%  theta_min=+0.443  [not converged]
+[tex] scale=1.0000 mix=0.50  |R| 4.753e+02 -> 4.753e+02  cav=  0.0%  theta_min=+0.443  [not converged]
+[tex] scale=1.0000 mix=0.75  |R| 7.179e+02 -> 7.179e+02  cav=  0.0%  theta_min=+0.443  [not converged]
+[tex] scale=1.0000 mix=1.00  |R| 9.610e+02 -> 9.610e+02  cav=  0.0%  theta_min=+0.443  [not converged]
+  solver time 12.7s
+  BC: |Psi(0)-1|=5.84e-11  |Psi(1)-1.1|=5.61e-11
+  residual: max|R|/(6xi)=2.341e+01  rms=7.738e+00
+  theta=[0.4431,1.0000]  cav(1-θ)=0.24%  cav(θ<0.5)=0.01%
+  mass: Q0=-3.6259e+01 Q1=9.4904e+01 rel=1.382e+00
+  pf=[1.000,2.546] MPa
+  xstd: theta=8.482e-03  psi=1.212e+00
+[tex] ===== stage 3/5  eps=0.01 =====
+[tex] ny=241 nx=64 eps=0.01 depth=2um (H+= 2) duty=0.3 edge=0.04
+[tex] seed cavity (theta<0.5) = 0.0%
+[tex] scale=1.0000 mix=0.00  |R| 6.479e+01 -> 6.151e+01  cav=  0.0%  theta_min=+0.544  [not converged]
+[tex] scale=1.0000 mix=0.25  |R| 2.365e+02 -> 2.356e+02  cav=  0.0%  theta_min=+0.439  [not converged]
+[tex] scale=1.0000 mix=0.50  |R| 4.746e+02 -> 4.733e+02  cav=  0.0%  theta_min=+0.312  [not converged]
+[tex] scale=1.0000 mix=0.75  |R| 7.148e+02 -> 6.990e+02  cav=  0.2%  theta_min=+0.004  [not converged]
+[tex] scale=1.0000 mix=1.00  |R| 9.366e+02 -> 9.332e+02  cav=  0.2%  theta_min=+0.000  [not converged]
+  solver time 27.7s
+  BC: |Psi(0)-1|=5.77e-10  |Psi(1)-1.1|=5.07e-10
+  residual: max|R|/(6xi)=4.025e+01  rms=7.514e+00
+  theta=[0.0000,1.0000]  cav(1-θ)=0.28%  cav(θ<0.5)=0.19%
+  mass: Q0=1.3075e+01 Q1=6.9320e+01 rel=8.114e-01
+  pf=[1.000,2.027] MPa
+  xstd: theta=1.458e-02  psi=8.147e-01
+[tex] ===== stage 4/5  eps=0.003 =====
+[tex] ny=241 nx=64 eps=0.003 depth=2um (H+= 2) duty=0.3 edge=0.04
+[tex] seed cavity (theta<0.5) = 0.2%
+[tex] scale=1.0000 mix=0.00  |R| 1.949e+02 -> 1.604e+02  cav=  0.1%  theta_min=+0.000  [not converged]
+[tex] scale=1.0000 mix=0.25  |R| 2.566e+02 -> 2.541e+02  cav=  0.1%  theta_min=+0.052  [not converged]
+[tex] scale=1.0000 mix=0.50  |R| 4.704e+02 -> 4.597e+02  cav=  0.2%  theta_min=+0.003  [not converged]
+[tex] scale=1.0000 mix=0.75  |R| 6.905e+02 -> 6.905e+02  cav=  0.2%  theta_min=+0.003  [not converged]
+[tex] scale=1.0000 mix=1.00  |R| 9.274e+02 -> 9.259e+02  cav=  0.2%  theta_min=+0.000  [not converged]
+  solver time 18.7s
+  BC: |Psi(0)-1|=1.07e-09  |Psi(1)-1.1|=4.87e-10
+  residual: max|R|/(6xi)=4.110e+01  rms=7.455e+00
+  theta=[0.0000,1.0000]  cav(1-θ)=0.32%  cav(θ<0.5)=0.19%
+  mass: Q0=2.5186e+01 Q1=6.0169e+01 rel=5.814e-01
+  pf=[1.000,1.968] MPa
+  xstd: theta=1.694e-02  psi=7.647e-01
+[tex] ===== stage 5/5  eps=0.001 =====
+[tex] ny=241 nx=64 eps=0.001 depth=2um (H+= 2) duty=0.3 edge=0.04
+[tex] seed cavity (theta<0.5) = 0.2%
+[tex] scale=1.0000 mix=0.00  |R| 1.952e+02 -> 1.906e+02  cav=  0.2%  theta_min=+0.000  [not converged]
+[tex] scale=1.0000 mix=0.25  |R| 2.589e+02 -> 2.528e+02  cav=  0.2%  theta_min=+0.000  [not converged]
+[tex] scale=1.0000 mix=0.50  |R| 4.565e+02 -> 4.550e+02  cav=  0.2%  theta_min=+0.058  [not converged]
+[tex] scale=1.0000 mix=0.75  |R| 6.839e+02 -> 6.824e+02  cav=  0.2%  theta_min=+0.080  [not converged]
+[tex] scale=1.0000 mix=1.00  |R| 9.171e+02 -> 9.168e+02  cav=  0.2%  theta_min=+0.067  [not converged]
+  solver time 28.6s
+  BC: |Psi(0)-1|=3.68e-10  |Psi(1)-1.1|=1.89e-10
+  residual: max|R|/(6xi)=4.222e+01  rms=7.382e+00
+  theta=[0.0670,1.0000]  cav(1-θ)=0.37%  cav(θ<0.5)=0.21%
+  mass: Q0=4.2894e+01 Q1=4.6019e+01 rel=6.790e-02
+  pf=[1.000,1.931] MPa
+  xstd: theta=1.950e-02  psi=7.024e-01
+[tex] wrote outputs/ref2d_tex_fields.npz
+[tex] wrote /data/JSMCX04/BSX-PINN/16/outputs/ref2d_tex_mean.npz
+[tex] wrote outputs/ref2d_tex.png

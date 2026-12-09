@@ -342,14 +342,12 @@ def test_rom_loss_balancing_equalizes_terms():
         "bc": torch.tensor(1.0e-4),
         "theta": torch.tensor(4.0),
         "cav": torch.tensor(0.0),
-        "qy": torch.tensor(0.25),
     }
-    w = balance_loss_weights(parts, qy_weight=10.0)
+    w = balance_loss_weights(parts)
     assert np.isclose(w["per"] * 0.5, 2.0)
     assert np.isclose(w["bc"] * 1.0e-4, 2.0)
     assert np.isclose(w["theta"] * 4.0, 2.0)
     assert w["cav"] == 1.0  # structurally zero at phase start -> keep active
-    assert np.isclose(w["qy"] * 0.25, 20.0)
 
 
 def test_adaptive_collocation_augments_base_pack():

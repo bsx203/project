@@ -1,0 +1,23 @@
+[init] state from outputs/full_workflow_pos/step1_fields.npz: h[0.637,4.076] angle[87.5,87.5]deg mu=0.04404186191231084
+H0 in [0.637, 4.076] (11 of 241 nodes have H<0.75, outside the flow-factor fit; 11 sit under the fluid floor H=0.75). p_asp(H=0) = 10.581 MPa, p_asp(H=-2.0) = 76.557 MPa, psc peak 5.120 MPa, nodes pinned at the contact-table floor: 0. GW keeps nominal H (table down to -2, interference OK); Reynolds/Patir–Cheng use clip(H, 0.75, 12) so φ_x/φ_fp stay positive (zeros ≈ 0.39 / 0.66). Nodes under the fluid floor are contact-dominated — average-flow φ is a flat model assumption there, not extrapolated physical Patir–Cheng.
+L_h = 230.0 mm; viscosity follows the bulk temperature.
+device: cuda (NVIDIA GeForce RTX 4090)
+film step β starts at 0.003, search ceiling 0.002 (linear-stability limit 2/|λ|max ≈ 0.0061), applied ||ΔH||_∞ ≤ 0.05; the load and ||ΔH||_∞ checks use the undamped step.
+/data/JSMCX04/BSX-PINN/16/run_step1.py:377: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  sd = torch.load(ckpt, map_location="cpu")
+[pretrain] smooth value+derivative target from outputs/full_workflow_pos/pinn_final.pt
+[pretrain] derivative weights w1=1.47e-01 w2=4.31e-05
+[pretrain] step 1/1000 loss=7.013e+00
+[pretrain] step 200/1000 loss=6.415e-01
+[pretrain] step 400/1000 loss=3.744e-01
+[pretrain] step 600/1000 loss=2.636e-01
+[pretrain] step 800/1000 loss=7.116e-02
+[pretrain] step 1000/1000 loss=8.868e-02
+[pretrain] soft-BC fit done: mse=8.868e-02
+outer 1/2 pass 1/2 balance(rom): L_pde=1.415e+00 w_per=0.000e+00 w_bc=2.712e+01
+outer 1/2 pass 1/2 step 1/1000 loss=2.831e+00 L_pde=1.415e+00 L_per=2.572e-05 L_bc=5.220e-02 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-01 lr=1.000e-03 psi_max=1.788e+00 psi_std_x=1.225e-03 res_scaled=7.005e+00 grad_norm=2.371e+03 theta_min=1.0000 cav=0.0%
+outer 1/2 pass 1/2 residual blew up to 5.011e+00 at step 157; restore best res=4.870e-01 and stop this pass
+[00] inner res=4.870e-01 > 1.000e-02 psi_max=1.065e+00 psi_std_x=4.609e-05 theta_min=1.0000 cav=0.0%; keep training on the same film and angle
+outer 1/2 pass 2/2 balance(rom): L_pde=2.340e-02 w_per=0.000e+00 w_bc=7.013e+00
+outer 1/2 pass 2/2 step 1/1000 loss=4.680e-02 L_pde=2.340e-02 L_per=5.624e-08 L_bc=3.337e-03 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-03 lr=1.000e-04 psi_max=1.065e+00 psi_std_x=4.645e-05 res_scaled=4.870e-01 grad_norm=5.563e+00 theta_min=1.0000 cav=0.0%
+outer 1/2 pass 2/2 step 250/1000 loss=2.445e-02 L_pde=2.091e-02 L_per=1.548e-06 L_bc=5.057e-04 L_theta=0.000e+00 L_cav=0.000e+00 L_qy=0.000e+00 eps=1.000e-03 lr=1.000e-04 psi_max=1.086e+00 psi_std_x=2.745e-04 res_scaled=5.744e-01 grad_norm=1.612e+01 theta_min=1.0000 cav=0.0%
